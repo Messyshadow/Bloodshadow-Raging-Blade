@@ -20,26 +20,26 @@ def mat(n,h,m=0,rough=.7,em=0):
     palette[n]=a
     return n
 ink=mat('Soot','181922',.12)
-robe=mat('Indigo','303342',.08)
+robe=mat('Indigo','212431',.08)
 ash=mat('Ash silk','928472')
 cream=mat('Hemp','d8c19b')
-scarf=mat('Vermilion','b31b16',0,.5)
+scarf=mat('Vermilion','9a0f16',0,.5)
 wine=mat('Blood','58161e')
 leather=mat('Leather','4f3026')
 iron=mat('Iron','343b43',.72,.35)
 blade=mat('Blade','abc1cc',.92,.24)
 edge=mat('Edge','ddfafa',.4,.2,.5)
-brass=mat('Gold','d69948',.7,.34)
-bronze=mat('Bronze','86603b',.68,.45)
-straw=mat('Bamboo','966433',.15)
-red=mat('Flame','ff3910',.1,.4,5)
+brass=mat('Gold','ae834f',.7,.34)
+bronze=mat('Bronze','6a4b34',.68,.45)
+straw=mat('Bamboo','503a2d',.15)
+red=mat('Flame','d0250c',.1,.4,5)
 orange=mat('Fire','ff9a41',0,.55,4)
 jade=mat('Jade','54dfef',.2,.36,2)
 stone=[mat('Stone'+str(i),c,.17,.39) for i,c in enumerate(('444750','53545a','393f48','4d5159','414548'))]
 roof=mat('Tile','243342',.3,.38)
 wood=mat('Timber','432526',.04)
-plum=mat('Lacquer','78241a',.25)
-win=mat('Paper','d97a36',.05,.55,1.5)
+plum=mat('Lacquer','3c1919',.25)
+win=mat('Paper','b04e31',.05,.55,1.12)
 far=mat('Mist','233240')
 verts=[];faces=[];colors=[]
 def geo(v,f,m):
@@ -167,7 +167,7 @@ def fighter(enemy):
                 band(y+.015,w+.003,w+.003,.008,brass if i%2 else ash)
             if part=='Arm':
                 for j in range(3):
-                    w=(.167 if enemy else .126)-j*.007
+                    w=(.167 if enemy else .107)-j*.007
                     cloth([(-.1-j*.042,w,w),(-.036-j*.04,w*.88,w*.9),(.038-j*.036,.086,.082)],bronze if enemy else iron)
                     band(-.095-j*.042,w+.002,w+.002,.009,brass)
         if part=='Wrist':
@@ -204,7 +204,7 @@ for name,L,W in [('Fang',1.19,.087),('Hook',.76,.106),('Cleaver',1.4,.189),('Axe
         t=j/20
         x=.14+(L-.14)*t;d=(L-.14)/20
         h=t**3*.14
-        w=W*(min(1,(1-t)*6) if name!='Axe' else .6+t**4*1.7)
+        w=(W*.76 if name=="Fang" else W)*(min(1,(1-t)*6) if name!='Axe' else .6+t**4*1.7)
         a=math.atan(.42*t**2/(L-.14))
         box((x,h,0),(d*1.13,w,.028),blade if name!='Axe' else iron,a)
         box((x,h-w*.45,0),(d*1.16,.019,.03),edge if name!='Axe' else orange,a)
@@ -335,6 +335,8 @@ for i in range(22):
             tube((x,y+.48,0),(x,y+1.32,0),w*1.16,far,6,w*.28)
             for s in (-1,1):tube((x+s*w*.78,y+.55,0),(x+s*w*1.27,y+.919,0),.179,far,5,.01)
 finish('Spires')
+with open(os.path.join(os.path.dirname(__file__),'pass_art.py'),encoding='utf8') as supplement:
+    exec(compile(supplement.read(),'pass_art.py','exec'))
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Store pieces separately in the .blend for inspection, export with zero pivots.
 for i,o in enumerate(bpy.context.scene.objects):

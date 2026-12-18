@@ -1,10 +1,15 @@
 extends Node3D
 
 var live=[]
+var ribbons=[]
+var stroke=preload("res://assets/stroke.gdshader")
+
 
 func clear():
 	for s in live:s.node.queue_free()
 	live.clear()
+	for r in ribbons:r.node.queue_free()
+	ribbons.clear()
 
 func unlit(tint):
 	var m=StandardMaterial3D.new()
@@ -23,32 +28,12 @@ func burst(at,tint,count):
 	for j in count:
 		var m=MeshInstance3D.new()
 		m.mesh=BoxMesh.new()
-		m.mesh.size=Vector3(randf_range(.049,.315),.013,.014)
-		m.material_override=unlit(tint.lerp(Color.WHITE,randf()*.72)*Color(3.9,3.9,3.9,1))
-		m.position=at
+		m.mesh.size=Vector3(randf_range(.032,.184),.008,.009)
+		m.material_override=unlit(tint.lerp(Color.WHITE,randf()*.39)*Color(1.52,1.52,1.52,1))
 		var a=randf()*TAU
+		m.position=at+Vector3(cos(a),sin(a),.25)*randf_range(.034,.26)
 		m.rotation.z=a
 		retain(m,randf_range(.115,.416),Vector3(cos(a),sin(a),randf_range(-.47,.47))*randf_range(1.,7.7))
-
-func arc(at,face,reach,reverse,tint,thick):
-	for j in 3:
-		var n=MeshInstance3D.new()
-		var mesh=ImmediateMesh.new()
-		n.mesh=mesh
-		n.position=at+Vector3(0,1.145,.25)
-		var col=tint.lerp(Color.WHITE,.57 if j==0 else 0.)
-		col.a=[.94,.32,.57][j]
-		n.material_override=unlit(col)
-		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for k in 35:
-			var f=k/34.
-			var angle=lerpf(1.52,-.77,f)*(-1. if reverse else 1.)
-			var r=reach*(.914+.06*f)-[.0,.024,.24][j]
-			var w=sin(f*PI)*[.066,.25,.019][j]*(1.43 if thick else 1.)
-			for rr in [r,r-w]:
-				mesh.surface_add_vertex(Vector3(face*rr*cos(angle),rr*sin(angle)*.74,.24*sin(f*PI)))
-		mesh.surface_end()
-		retain(n,.154 if thick else .117)
 
 func ghost(actor):
 	for body in [actor.head,actor.trunk,actor.hips[0],actor.hips[1]]:
@@ -58,7 +43,62 @@ func ghost(actor):
 		retain(m,.14)
 		m.global_transform=body.global_transform
 
+# Each ribbon is the swept surface of a real blade in world space.
+func trail(key,points,color,life):
+	var batch=null
+	for b in ribbons:
+		if b.key==key:batch=b
+	if batch==null:
+		var n=MeshInstance3D.new()
+		n.mesh=ImmediateMesh.new()
+		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat=ShaderMaterial.new()
+		mat.shader=stroke
+		mat.set_shader_parameter("pigment",color)
+		n.material_override=mat
+		add_child(n)
+		batch={"node":n,"key":key,"tail":[],"life":life}
+		ribbons.append(batch)
+	batch.tail.append([points[2],points[3],0.])
+	render(batch)
+
+func render(batch):
+	var mesh=batch.node.mesh
+	mesh.clear_surfaces()
+	if batch.tail.size()<2:return
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for pair in batch.tail:
+		var v=pair[2]/batch.life
+		mesh.surface_set_uv(Vector2(0.,v))
+		mesh.surface_add_vertex(pair[0].lerp(pair[1],.08))
+		mesh.surface_set_uv(Vector2(1.,v))
+		mesh.surface_add_vertex(pair[1])
+	mesh.surface_end()
+
+func split(at,dir,force):
+	# A cone of hot metal, followed by a softer ink spray.
+	for i in range(22 if force else 11):
+		var a=randf_range(-.63,.74)
+		var v=Vector3(dir*cos(a),sin(a),randf_range(-.38,.38))*randf_range(2.8,9.1)
+		var m=MeshInstance3D.new()
+		m.position=at+v*.034
+		m.mesh=BoxMesh.new()
+		var hot=i%3==0
+		m.mesh.size=Vector3(randf_range(.068,.32),.008 if hot else .022,.013)
+		m.rotation.z=atan2(v.y,v.x)
+		m.material_override=unlit(Color(2.,.68,.21,.95) if hot else Color(.34,.006,.007,.96))
+		if not hot:m.material_override.blend_mode=BaseMaterial3D.BLEND_MODE_MIX
+		retain(m,randf_range(.173,.371),v)
+
 func advance(dt):
+	for j in range(ribbons.size()-1,-1,-1):
+		var r=ribbons[j]
+		for pair in r.tail:pair[2]+=dt
+		while not r.tail.is_empty() and r.tail.front()[2]>=r.life:r.tail.pop_front()
+		if r.tail.is_empty():
+			r.node.queue_free()
+			ribbons.remove_at(j)
+		else:render(r)
 	for i in range(live.size()-1,-1,-1):
 		var s=live[i]
 		s.t-=dt

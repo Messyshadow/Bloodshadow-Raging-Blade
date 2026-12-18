@@ -29,6 +29,8 @@ mono_crash.*.json
 !/qa/.gdignore
 !/qa/play.gd
 !/qa/edges.gd
+!/qa/strikes.gd
+!/qa/drill.gd
 *.blend[0-9]*
 *.blend@
 *.pck

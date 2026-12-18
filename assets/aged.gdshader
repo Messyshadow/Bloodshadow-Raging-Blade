@@ -21,13 +21,15 @@ void fragment(){
 	float wet=smoothstep(.32,.57,n+.11*scar)*max(normal.y,0.);
 	vec3 color=tint.rgb*(.095+light*1.06);
 	color=mix(color,vec3(.062,.031,.014)*light,metal*smoothstep(.55,.7,dirt)*.81);
-	color*=mix(1.,.54,wet);
+	color*=mix(1.,.59,wet);
+	float grit=texture(wear,uv*8.6).r;
+	color*=.79+.36*grit;
 	ALBEDO=color*(backdrop?vec3(.54,.68,.78):vec3(.73,.87,.98));
 	METALLIC=metal*.84;
-	ROUGHNESS=clamp(polish+.29*(1.-light)-.4*wet,.13,.94);
-	SPECULAR=.38;
+	ROUGHNESS=clamp(polish+.29*(1.-light)-.56*wet,.063,.94);
+	SPECULAR=.66;
 	vec3 a=dFdx(VERTEX), b=dFdy(VERTEX);
 	vec3 u=cross(b,NORMAL), v=cross(NORMAL,a);
-	float h=(scar*.52+detail*.48)*.013;
+	float h=(scar*.52+detail*.48+.27*grit)*.009;
 	NORMAL=normalize(max(abs(dot(a,u)),.0000001)*NORMAL-sign(dot(a,u))*(dFdx(h)*u+dFdy(h)*v));
 }

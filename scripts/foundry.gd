@@ -2,10 +2,12 @@ extends Node3D
 
 var meshes = {}
 var cogs = []
+var mist_nodes=[]
 var lamps = []
 var boxes = []
 var shards = []
 var native = false
+var lens
 var weather
 var flicker = 0.
 var brush = SystemFont.new()
@@ -31,7 +33,7 @@ func glow(pos, color, strength, radius):
 func lantern(x,y,z,size=1.):
 	var item=prop("Lantern",x,y,z,size)
 	lamps.append(item)
-	glow(item.position+Vector3(0,-.18,.28),Color("ff631e"),1.75*size,3.55*size)
+	glow(item.position+Vector3(0,-.18,.28),Color("ff631e"),1.15*size,3.55*size)
 
 func inscription(word,at,size,tint):
 	var l=Label3D.new()
@@ -107,7 +109,7 @@ func setup():
 	wear.noise.fractal_octaves=6
 	var aged={}
 	for key in meshes:
-		if key not in ["Quay","Stairs","Rail","Ladder","House","Gate","Kiln","Wheel","Crate","Lantern"]: continue
+		if key not in ["Quay","Stairs","Rail","Ladder","House","Gate","Kiln","Wheel","Crate","Lantern","Parapet","Shrine","Maple","Crag","Skywalk","Pennant"]: continue
 		var mesh=meshes[key]
 		for j in mesh.get_surface_count():
 			var mat=mesh.surface_get_material(j)
@@ -133,78 +135,114 @@ func setup():
 	sky_mat.shader=preload("res://assets/night.gdshader")
 	env.sky.sky_material=sky_mat
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color("adc5df")
+	env.ambient_light_color=Color("9eb1ce")
 	env.ambient_light_energy=.31
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure=.91
 	env.glow_enabled=true
-	env.glow_intensity=.58
+	env.glow_intensity=.37
 	env.glow_bloom=.07
 	env.fog_enabled=true
 	env.fog_mode=Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin=10.7
-	env.fog_depth_end=53.
-	env.fog_density=.93
-	env.fog_depth_curve=.69
-	env.fog_light_color=Color("284858")
-	env.fog_light_energy=.55
+	env.fog_sky_affect=0.
+	env.fog_depth_begin=10.8
+	env.fog_depth_end=61.
+	env.fog_density=.87
+	env.fog_depth_curve=.92
+	env.fog_light_color=Color("546784")
+	env.fog_light_energy=.48
 	env.ssao_enabled=true
+	env.ssr_enabled=true
+	env.ssr_max_steps=48
 	var world=WorldEnvironment.new()
 	world.environment=env
 	world.camera_attributes=CameraAttributesPractical.new()
+	lens=world.camera_attributes
 	world.camera_attributes.dof_blur_far_enabled=true
 	world.camera_attributes.dof_blur_far_distance=12.
 	world.camera_attributes.dof_blur_far_transition=10.
-	world.camera_attributes.dof_blur_amount=.13
+	world.camera_attributes.dof_blur_amount=.021
 	add_child(world)
 	for j in 2:
 		var sun=DirectionalLight3D.new()
 		sun.rotation_degrees=[Vector3(-46,147,0),Vector3(-37,-36,0)][j]
-		sun.light_color=[Color("a6edff"),Color("ffce9a")][j]
-		sun.light_energy=[1.44,.54][j]
+		sun.light_color=[Color("d1e9f7"),Color("d9d3bd")][j]
+		sun.light_energy=[1.73,.39][j]
 		sun.shadow_enabled=j==0
 		sun.directional_shadow_max_distance=28
 		add_child(sun)
+	# Three depths of architecture, with clear gaps around the dueling spaces.
 	for i in range(-3,5):
-		prop("Spires",i*22,-9+sin(i)*3,-39,1.37)
-		prop("Spires",i*20+7,-9+cos(i)*2,-26,1.0)
-	for x in [-14,-7,9,16,24,36,43]:
-		var y=0 if x<10 else (1.5 if x<19 else 4.7)
-		prop("House",x,y-3,-12,1.28)
-		prop("House",x,y-8.4,-12,1.28)
-		prop("Kiln",x+3.8,y-2,-15,1.31)
-	for x in [-10,-2.4,6.7,14,21,30,38]:
-		var y=0 if x<5 else (2 if x<19 else 5.4)
-		prop("Kiln",x-1.78,y-2,-6.8,1.15)
-		steam(Vector3(x+1.14,y-.55,-2.65))
-		var gear=prop("Wheel",x,y+.67,-5.5,1.15)
-		cogs.append(gear)
-		cogs.append(prop("Wheel",x+2.94,y-.34,-5.42,.542))
-		var q=prop("Gate",x,y,-3.8,1.04)
-		inscription("烬 雨 关",q.position+Vector3(0,4.89,.47),.54,Color("ffd584"))
-		for s in [-1,1]:
-			lantern(x+1.86*s,y+3.36,-3.28)
-		cable(Vector3(x-2,y+4.37,-2.97),Vector3(x+7,y+5.5,-3.4),1.65)
-		lantern(x+3.62,y+2.93,-3.22,.73)
-		lantern(x+4.13,y+3.11,-3.28,.6)
+		prop("Spires",i*21,-10+sin(i)*2,-34,1.05)
+	for x in [-18.,-4.,11.,22.,38.,55.]:
+		var h=clampf((x-7.)*.24,0.,5.)
+		prop("Pagoda",x,h-4.6,-32-2.*sin(x),1.26+.31*cos(x)).rotation.y=.32
+	for i in range(-2,5):
+		var x=i*12.+5.35
+		var h=clampf((x-6.)*.22,0.,5.)
+		var top=h+3.7+cos(i*3.)*1.48
+		prop("Crag",x,top,-18.,1.37).rotation.y=i*.49
+		prop("Crag",x+1.3,top+.84,-24.,1.44)
+		prop("Pagoda",x+1.33,top,-24.,.64 if i%2==0 else .8).rotation.y=.26
+		for q in [-1.,1.]:
+			prop("House",x+2.34*q,top-.99,-18.4,.487).rotation.y=q*.23
+			prop("Maple",x+2.18*q,top-.84,-17.07,.43)
+			prop("Pennant",x+.82*q,top-.35,-12.96,1.22+.21*q)
+			ravine(Vector3(x+q*3.,top-1.05,-13.57),wear,1.38 if q<0 else 1.07)
+		var bridge=prop("Skywalk",x+6.,h+2.55,-17.9,1.11)
+		bridge.rotation.z=-.182*cos(3.*i)
+		steam(Vector3(x+3.,h+.51,-9.))
+	for row in [Vector2(-8.42,0.),Vector2(8.52,1.74),Vector2(19.2,5.4),Vector2(34.35,5.4)]:
+		prop("Crag",row.x,row.y-.31,-4.61,.99)
+		prop("House",row.x,row.y-.37,-3.64,1.085)
+		for delta in [-2.64,-1.58,1.58,2.64]:
+			lantern(row.x+delta,row.y+3.11,-1.77,.65)
+		prop("Chain",row.x+3.35,row.y+3.31,-1.85)
+		prop("Pennant",row.x+3.,row.y+4.48,-1.97,.71)
+		prop("Reeds",row.x+2.86,row.y,1.38,1.02)
+	for x in [-13.,-7.6,7.,16.8,24.,35.,44.]:
+		var y=0 if x<6 else (2. if x<19 else 5.4)
+		prop("House",x,y-5.73,-12.5,1.16).rotation.y=.24*sin(x)
+		prop("House",x,y-10.47,-12.5,1.16)
+		steam(Vector3(x-.67,y-1.,-6.25))
+	for row in [Vector3(-9.88,0,1.27),Vector3(7.41,0,1.3),Vector3(18.4,2,1.1),Vector3(33.7,5.4,1.48)]:
+		var tree=prop("Maple",row.x,row.y-.79,-4.4,row.z)
+		tree.rotation.y=PI if row.z<1 else 0.
+		tree.rotation.z=.128 if row.z<1 else -.084
+		particles(Vector3(row.x-1.,row.y+4.77,-1.4),86,6.,Vector3(3,.32,1.37),Vector3(.91,-1.21,.08),16.,Color(.44,.034,.013,.91),Vector2(.061,.024))
+		mist_nodes.append(particles(Vector3(row.x,row.y+.26,-3.8),16,4.,Vector3(2.95,.38,1.26),Vector3(.66,.18,.01),11.,Color(.48,.58,.62,.094),Vector2(8.65,2.15)))
+		fog_texture(mist_nodes.back())
+	for row in [Vector2(8.34,2),Vector2(32.8,5.4)]:
+		var gate=prop("Gate",row.x,row.y,-5.89,1.12)
+		inscription("烬 雨 关",gate.position+Vector3(0,5.26,.48),.5,Color("af8756"))
+		lantern(row.x+1.79,row.y+3.68,-5.15,.69)
+		cable(Vector3(row.x-2.8,row.y+4.72,-5.4),Vector3(row.x+4.25,row.y+5.68,-6.08),1.1)
+	for row in [Vector2(-5.,0),Vector2(3.,0),Vector2(11.,2),Vector2(17.,2),Vector2(22.,5.4),Vector2(30.,5.4)]:
+		prop("Shrine",row.x,row.y,-1.51,.65)
+		glow(Vector3(row.x,row.y+.94,-1.2),Color("ff7731"),1.34,2.18)
+		prop("Reeds",row.x+.38,row.y,-1.37,.83)
+		prop("Reeds",row.x-.6,row.y,1.92,.66)
+	for row in [Vector2(6.1,.12),Vector2(18.,2.15),Vector2(33.,5.83)]:
+		cogs.append(prop("Wheel",row.x,row.y-1.27,-3.87,.83))
+		steam(Vector3(row.x,row.y-.59,-3.03))
 	for i in 3:
 		prop("Quay",-5+i*4,0,0)
-		prop("Rail",-5+i*4,0,-1.8)
+		prop("Parapet",-5+i*4,0,-1.8)
 	prop("Stairs",5,0,0)
 	for i in 3:
 		prop("Quay",11+i*4,2,0)
-		prop("Rail",11+i*4,2,-1.8)
+		prop("Parapet",11+i*4,2,-1.8)
 	for i in 4:
 		prop("Quay",21+i*4,5.4,0)
-		prop("Rail",21+i*4,5.4,-1.8)
+		prop("Parapet",21+i*4,5.4,-1.8)
 	prop("Ladder",18.47,2,-.43)
 	glow(Vector3(18.4,4,.25),Color("ffa753"),2.,3.5)
 	for at in [Vector2(-5.6,0),Vector2(3.88,0),Vector2(10.06,2),Vector2(16.82,2),Vector2(21,5.4),Vector2(30.63,5.4)]:
 		boxes.append(prop("Crate",at.x,at.y,.05))
 	for at in [Vector2(-6,0),Vector2(6,.4),Vector2(15,2),Vector2(24,5.4),Vector2(32,5.4)]:
-		particles(Vector3(at.x,at.y-.72,1.88),75,3.,Vector3(1.9,.3,.79),Vector3(.7,2.,0.),25.,Color(3.,.69,.12,.87),Vector2(.019,.036))
-		glow(Vector3(at.x,at.y+.15,1.79),Color("ff5522"),1.68,3.47)
-	weather=particles(Vector3(-4,6,0),2350,1.,Vector3(13,1,7),Vector3(-2,-16,0),3.,Color(.6,.82,1,.13),Vector2(.007,.167))
+		particles(Vector3(at.x,at.y-.72,1.88),19,3.,Vector3(1.9,.3,.79),Vector3(.7,2.,0.),25.,Color(1.19,.26,.05,.73),Vector2(.011,.018))
+		glow(Vector3(at.x,at.y+.15,1.79),Color("fe4922"),.64,3.47)
+	weather=particles(Vector3(-4,6,0),2350,1.,Vector3(13,1,7),Vector3(-2,-16,0),3.,Color(.62,.79,.85,.23),Vector2(.007,.167))
 	reset()
 
 func reset():
@@ -256,7 +294,10 @@ func _exit_tree():
 	if native: ClassDB.class_call_static("FoundryPhysics","clear_world")
 
 func steam(at):
-	var jet=particles(at,28,2.9,Vector3(.16,.07,.13),Vector3(.69,1.36,.06),17.,Color(.64,.81,.87,.099),Vector2(1.8,1.54))
+	var jet=particles(at,28,2.9,Vector3(.16,.07,.13),Vector3(.69,1.36,.06),17.,Color(.56,.66,.71,.062),Vector2(1.8,1.54))
+	fog_texture(jet)
+
+func fog_texture(jet):
 	var radial=GradientTexture2D.new()
 	radial.gradient=Gradient.new()
 	radial.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,.39),Color.TRANSPARENT])
@@ -275,3 +316,20 @@ func steam(at):
 	expand.curve.add_point(Vector2(0,.17))
 	expand.curve.add_point(Vector2(1,1))
 	jet.process_material.scale_curve=expand
+
+func set_focus(amount):
+	lens.dof_blur_far_distance=lerpf(12.,4.8,amount)
+	lens.dof_blur_far_transition=lerpf(10.,5.,amount)
+	lens.dof_blur_amount=lerpf(.021,.074,amount)
+
+func ravine(at,wear,width):
+	var cascade=MeshInstance3D.new()
+	add_child(cascade)
+	cascade.position=at+Vector3.DOWN*5.3
+	cascade.mesh=QuadMesh.new()
+	cascade.mesh.size=Vector2(width,10.6)
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://assets/ravine.gdshader")
+	mat.set_shader_parameter("spray",wear)
+	cascade.material_override=mat
+	cascade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

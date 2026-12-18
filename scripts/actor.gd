@@ -20,6 +20,22 @@ var pose = "idle"
 var phase = 0.0
 var pace = 0.0
 var cut = 0
+var motion=preload("res://scripts/sword_pose.gd").new()
+var technique="draw"
+var contact_phase=.36
+var flinch=0.
+var impact_pitch=0.
+var heel=false
+var speed_blend=0.
+var turn_timer=0.
+var last_facing=1.
+var last_action=""
+var entry=0.
+var leg_stance=.98
+var entry_rot=[]
+var arm_chain=[]
+var mantle=[]
+var torso_state=Vector3.ZERO
 var hurt_light = 0.0
 var torso_glow = StandardMaterial3D.new()
 
@@ -36,6 +52,13 @@ func assemble(meshes, hostile):
 	var prefix = "Warden" if guard else "Shade"
 	trunk = bone(self,prefix+"Body",Vector3.UP*.965)
 	head = bone(trunk,prefix+"Head",Vector3(.036,.587,0))
+	bone(trunk,"Gorget",Vector3.ZERO)
+	if guard:
+		bone(trunk,"Scales",Vector3.ZERO)
+	else:
+		bone(trunk,"Pilgrim",Vector3.ZERO)
+		bone(trunk,"Coat",Vector3.ZERO)
+		bone(head,"Veil",Vector3.ZERO)
 	torso_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	torso_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	torso_glow.albedo_color = Color(1,.71,.39,0)
@@ -49,10 +72,10 @@ func assemble(meshes, hostile):
 		hips.append(h)
 		knees.append(bone(h,prefix+"Shin",Vector3.DOWN*.445))
 		boots.append(bone(knees.back(),prefix+"Boot",Vector3.DOWN*.422))
-		swords.append(bone(e,"Axe" if guard else "Fang",Vector3.DOWN*.342))
+		swords.append(bone(e,"Glaive" if guard else "Fang",Vector3.DOWN*.342))
 	if not guard:
 		var ribbon = StandardMaterial3D.new()
-		ribbon.albedo_color = Color("d01912")
+		ribbon.albedo_color = Color("96151a")
 		ribbon.cull_mode = BaseMaterial3D.CULL_DISABLED
 		for j in 2:
 			var strip = MeshInstance3D.new()
@@ -61,38 +84,80 @@ func assemble(meshes, hostile):
 			trunk.add_child(strip)
 			strip.position = Vector3(-.124,.534,.08*j)
 			silk.append(strip)
+		for j in 4:
+			var coat=MeshInstance3D.new()
+			coat.mesh=ImmediateMesh.new()
+			var wool=StandardMaterial3D.new()
+			wool.cull_mode=BaseMaterial3D.CULL_DISABLED
+			wool.albedo_color=[Color("171921"),Color("262935"),Color("252335"),Color("391920")][j]
+			coat.material_override=wool
+			trunk.add_child(coat)
+			coat.position=Vector3(-.074,-.02,.106*(j-1.5))
+			mantle.append(coat)
+	arm_chain=arms+elbows+swords
 	equip(0)
 	animate(0)
 
 func equip(w):
 	style = w
-	swords[0].mesh = library["Axe" if guard else ["Fang","Hook","Cleaver"][w]]
+	swords[0].mesh = library["Glaive" if guard else ["Fang","Hook","Cleaver"][w]]
 	swords[1].visible = not guard and w == 1
 	if not guard:
 		swords[1].mesh = library["Hook"]
 
 func animate(dt):
 	clock += dt
-	rotation.y = PI if facing < 0 else 0.
+	var action=technique if pose=="slash" else pose
+	if last_action!=action or dt<=0:
+		entry_rot.clear()
+		for joint in arm_chain:entry_rot.append(joint.basis)
+		last_action=action
+		entry=0. if dt>0 else 1.
+	var duration=.056 if pose=="slash" else (.097 if pose in ["block","deflect","hurt","bounce"] else .142)
+	entry=minf(1.,entry+dt/duration)
+	if last_facing!=facing and dt>0. and pose=="idle":
+		turn_timer=.143
+	if dt==0. or pose!="idle":turn_timer=0.
+	turn_timer=maxf(0.,turn_timer-dt)
+	last_facing=facing
+	rotation.y = (PI if facing < 0 else 0.) + PI*smoothstep(0.,.143,turn_timer)
 	hurt_light = maxf(0,hurt_light-dt*6)
 	torso_glow.albedo_color.a = hurt_light
-	var run = minf(1,absf(pace)/3.5)
-	stride += dt*absf(pace)*3.15
-	var walk = sin(stride)*run
-	var lean = -.18-.22*run
-	var dip = .079+.012*sin(clock*3)+run*(.031+.031*cos(stride*2))
+	var weight_time=clock*(1.84 if guard else 2.31)+(1.26 if guard else 0.)
+	var breath=sin(weight_time)
+	var shift=sin(weight_time*.53)
+	speed_blend=move_toward(speed_blend,minf(1,absf(pace)/4.32),dt*6.7) if dt>0 else 0.
+	var run=speed_blend if pose=="idle" or pose=="climb" else 0.
+	var prior_step=floori((stride-PI*.5)/PI)
+	stride+=dt*absf(pace)*3.69
+	heel=prior_step!=floori((stride-PI*.5)/PI)
+	var walk=sin(stride)*run
+	var lean=(-.19 if guard else -.23)-.249*run+.036*breath+.023*shift-.031*walk
+	var dip=(.161 if guard else .144)+.018*breath+.022*shift+run*(.019+.052*cos(stride*2.))
 	var arm = .51-.61*walk
 	var fore = .91-.19*run
 	var blade = (-.31-.17*run) if style==2 else (-.48-.24*run)
 	var rear = -.44+.62*walk
 	var back = .61
 	var alt = -2.63
-	var step = .58*(1.-run)+.81*walk
-	var twist = .12
+	var step = (1.06+.073*shift)*(1.-run)+1.11*walk
+	var twist = .144+.078*shift-.22*walk
 	var t = clampf(phase,0,1)
-	var swing = smoothstep(.21,.49,t)
-	var exit = smoothstep(.63,1,t)
+	var striking=pose=="slash"
 	match pose:
+		"deflect":
+			var lift=smoothstep(0.,.28,t)*(1.-smoothstep(.59,1.,t))
+			lean=.14*lift-.32
+			dip=.21+.12*lift
+			step=1.22
+			twist=-.43+.65*lift
+		"bounce":
+			lean=.18*(1.-t)
+			twist=-.37
+			arm=2.17-.99*t
+			fore=.67
+			blade=1.84-1.54*t
+			dip=.185
 		"block":
 			arm = .97
 			fore = 1.18
@@ -109,26 +174,24 @@ func animate(dt):
 			lean = .15*t
 			dip += .08*t
 		"slash":
-			var reverse = cut%2==1
-			var arc = 1.-swing if reverse else swing
-			arm = lerpf(lerpf(2.63,1.19,arc),.37,exit)
-			fore = lerpf(.41,.11,swing)+exit*.59
-			blade = lerpf(lerpf(2.29,-.91,arc),-.54,exit)
-			rear = lerpf(1.07,-1.52,swing)
-			alt = -2.51+swing*2.21
-			if style==1 and reverse:
-				rear=arm
-				back=fore
-				alt=blade
-				arm = -.87
-				blade = -2.47
-			elif style==2:
-				rear=arm-.18
-				back=fore+.36
-			twist = lerpf(-.57,.59,swing)*(1.-exit)
-			lean = lerpf(.128,-.48,swing)*(1.-exit)
-			dip += .137*sin(PI*t)
-			step = .49
+			motion.evaluate(technique,t,contact_phase,style)
+			var k=motion.key
+			lean=lerpf(lean,k[5],motion.amount)
+			dip=lerpf(dip,k[6],motion.amount)
+			twist=lerpf(twist,k[7],motion.amount)
+			step=.96+.68*motion.weight
+			dip+=.062+.066*motion.weight
+			rotation.y+=motion.turn
+			rear=-.69
+			arm=.41
+		"pinned":
+			lean=.38-.57*t
+			dip=.215+.154*t
+			twist=-.35
+			arm=-.58
+			blade=-1.82
+			rear=-.95
+			back=.31
 		"dodge":
 			dip = .38*sin(PI*t)+.085
 			lean = -.9
@@ -162,27 +225,40 @@ func animate(dt):
 			back = .54
 			step = .03
 			dip = .095
-		"finish":
-			arm = 1.62
-			fore = .24
-			blade = .1
-			lean = -.33
-			step = .52
-			dip = .13
-			rear = -1.04
 	var stairs = position.x>4.79 and position.x<9.14 and position.y<2.1 and pose!="air"
 	if stairs:
 		dip+=.025
 		if pose=="idle":
 			blade=maxf(.096,blade)
 			arm+=.19
-	trunk.position.y = .965-dip
-	trunk.rotation = Vector3(0,twist,lean)
-	head.rotation.z = -lean*.67-.077
+	if pose=="idle":
+		arm=.54+.14*breath-.82*walk
+		fore=.94+.16*shift+.19*walk
+		rear=-.64+.84*walk
+		blade=-.23+.11*breath-.25*run
+		if stairs:blade=.16
+	flinch=move_toward(flinch,0.,dt*4.6)
+	lean+=flinch*impact_pitch
+	twist-=flinch*.38
+	var blend=1. if dt==0. else 1.-exp(-dt*(48. if striking or pose in ["hurt","fall","deflect"] else 19.))
+	torso_state=torso_state.lerp(Vector3(lean,twist,dip),blend)
+	trunk.position.y=.965-torso_state.z
+	dip=torso_state.z
+	trunk.rotation=Vector3(.029*walk-.036*breath,torso_state.y,torso_state.x)
+	head.rotation.z = -torso_state.x*.73-.077+.022*sin(weight_time+.76)+.25*flinch
+	head.rotation.y=-torso_state.y*.62
+	leg_stance=lerpf(leg_stance,step,1. if dt==0 else (1.-exp(-dt*(49. if run>.1 or striking else 18.))))
 	for i in 2:
 		var side = 1-i*2
-		var aim = step*side
-		var lift = maxf(0,side*cos(stride))*.205*run
+		var aim = leg_stance*side
+		var lift=maxf(0,side*cos(stride))*.265*run
+		# Ease from the wide stance to a planted support foot and an airborne swing.
+		var sweep=asin(clampf(side*sin(stride),-1.,1.))*2./PI
+		if pose=="idle":
+			aim=lerpf(aim,sweep*1.081,run)
+		if striking:
+			aim*=1.15 if i==1 else .87
+			lift=.092*sin(PI*smoothstep(.0,contact_phase,t)) if i==0 else .0
 		if pose=="climb":
 			lift=.17+.156*sin(stride)*side
 			aim=.14
@@ -194,6 +270,9 @@ func animate(dt):
 			var height=clampf(ceilf((contact-5.)*3.)/6.,0.,2.)
 			lift+=(height-position.y)/scale.y
 		var drop=.867-dip-lift
+		if absf(drop)<.867:
+			var max_step=sqrt(.867*.867-drop*drop)
+			offset=clampf(offset,-max_step,max_step)
 		var dist=clampf(Vector2(offset,drop).length(),.132,.8669)
 		var bend=acos(clampf((dist*dist+.445*.445-.422*.422)/(.89*dist),-1,1))
 		hips[i].position.y = trunk.position.y
@@ -203,17 +282,69 @@ func animate(dt):
 		var upper = arm if i==0 else rear
 		var lower = fore if i==0 else back
 		var damp=1. if dt==0 else 1.-exp(-dt*(55 if pose=="slash" else 29))
-		arms[i].rotation.z=lerp_angle(arms[i].rotation.z,upper,damp)
-		elbows[i].rotation.z=lerp_angle(elbows[i].rotation.z,lower,damp)
-		swords[i].rotation.z=lerp_angle(swords[i].rotation.z,(blade if i==0 else alt)-lean-upper-lower,damp)
+		if striking:damp=1.
+		arms[i].basis=arms[i].basis.slerp(Basis(Vector3.BACK,upper),damp).orthonormalized()
+		elbows[i].basis=elbows[i].basis.slerp(Basis(Vector3.BACK,lower),damp).orthonormalized()
+		swords[i].basis=swords[i].basis.slerp(Basis(Vector3.BACK,(blade if i==0 else alt)-lean-upper-lower),damp).orthonormalized()
 		swords[i].visible = pose!="climb" and (i==0 or (style==1 and not guard))
+	if striking:
+		motion.solve(self)
+	elif pose in ["idle","deflect","block","wind"]:
+		var mid=Vector3(0,trunk.position.y+.355,0)
+		var left=guard or style==2
+		var wrist=Vector3(.513-.17*walk,-.263+.041*breath+.038*walk,.16)
+		var pitch=blade
+		var yaw=.059*shift-.06
+		if pose=="idle":
+			if guard:
+				wrist=Vector3(.407+.061*shift,-.144+.052*breath,.163)
+				pitch=.036+.11*breath-.08*walk
+				yaw=-.164
+			elif style!=2 and not stairs:
+				wrist=wrist.lerp(Vector3(-.28-.09*walk,-.423,.331),run)
+				pitch=lerpf(pitch,-2.992,run)
+				yaw+=.11*run
+			elif style==2:
+				wrist=Vector3(.392,-.276+.041*breath,.136)
+				pitch=.081+.096*breath
+		elif pose=="wind":
+			wrist=Vector3(.48-.64*t,.11+.37*t,.16)
+			pitch=1.14+t*1.32
+		else:
+			wrist=Vector3(.56,.064+.147*sin(t*PI),.115)
+			pitch=1.036+.32*sin(t*PI)
+			yaw=.12
+		var rot=Basis(Vector3.UP,-yaw)*Basis(Vector3.BACK,pitch)
+		motion.reach(self,0,mid+wrist,rot,1.)
+		if left:
+			var grip=.46 if guard else .19
+			motion.reach(self,1,mid+wrist-rot.x*grip,rot,1.)
+		elif pose!="wind":
+			motion.reach(self,1,mid+Vector3(-.397+.37*walk,-.36+.092*breath,-.27),
+				Basis(Vector3.BACK,-2.76+.168*walk),.94)
+	if entry<1.:
+		for i in arm_chain.size():
+			var joint=arm_chain[i]
+			joint.basis=entry_rot[i].slerp(joint.basis,smoothstep(0.,1.,entry)).orthonormalized()
+	for j in mantle.size():
+		var cloth=mantle[j].mesh
+		cloth.clear_surfaces()
+		cloth.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for k in 13:
+			var u=k/12.
+			var furl=(.71*run+(.58*motion.weight if striking else .0))
+			var tail=Vector3(-u*(.53+.22*furl+.076*sin(j*1.91)),u*(-.523+.426*furl+.089*sin(6.*clock+j*.67-u*4.)),u*.102*(j-1.5))
+			for s in [-1.,1.]:
+				cloth.surface_set_normal(Vector3(0,.85,.45))
+				cloth.surface_add_vertex(tail+Vector3(0,.023*s*sin(k*.29),s*(.098-.063*u)))
+		cloth.surface_end()
 	for j in silk.size():
 		var strip = silk[j].mesh
 		strip.clear_surfaces()
 		strip.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for k in 17:
 			var f = k/16.
-			var p = Vector3(-f*(1.1-.32*j+.34*run),f*(.155*sin(clock*5-f*7+j)-.41+.29*run-.13*j),.082*sin(clock*4+f*6)*f)
+			var p = Vector3(-f*(.94-.26*j+.38*run+(.35*motion.weight if striking else 0.)),f*(.155*sin(clock*5-f*7+j)-.41+.29*run-.13*j),.082*sin(clock*4+f*6)*f)
 			strip.surface_add_vertex(p)
 			strip.surface_add_vertex(p+Vector3.DOWN*(.098-.045*j)*(1.-.79*f))
 		strip.surface_end()

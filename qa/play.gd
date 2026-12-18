@@ -39,7 +39,7 @@ func start():
 	var switched=false
 	var in_cinema=false
 	var back=false
-	for f in 2400:
+	for f in 3100:
 		await physics_frame
 		if f<78:continue
 		if g.ended!="":break
@@ -52,8 +52,11 @@ func start():
 				swap+=1
 		if g.mode=="cinema":
 			in_cinema=in_cinema or g.cam.position.z<5
-			if g.remaining<1.48:photo("finisher")
-			if g.remaining<.81:photo("execute")
+			if g.remaining<2.63:photo("bind")
+			if g.remaining<1.96:photo("finisher")
+			if g.remaining<1.49:photo("execute")
+			if g.remaining<.84:photo("after")
+			if g.wave==2 and g.remaining<1.49:photo("boss_cut")
 			continue
 		var e=g.foe
 		var beat=e.state=="wind"
@@ -76,6 +79,7 @@ func start():
 		Input.action_release("ascend")
 		if beat and e.t<.39 and blue:photo("blue")
 		if beat and e.t<.39 and red:photo("red")
+		if g.mode=="bounce":photo("deflect")
 		if g.freeze>0 and g.parries:photo("parry")
 		if g.freeze>0 and g.evades:photo("dodge")
 		if g.chain>0 and g.freeze>0:photo("attack")
@@ -85,9 +89,11 @@ func start():
 		elif beat and e.t<.132 and e.t>.102 and g.dodge_age>.48 and g.guard_age>.45:
 			press(JOY_BUTTON_RIGHT_SHOULDER if red else JOY_BUTTON_LEFT_SHOULDER)
 		elif not wait_for_defense and g.mode=="idle" and g.distance()<1.62 and not (beat and e.t<.24):
-			press(JOY_BUTTON_X)
+			press(JOY_BUTTON_Y if (g.combo==2 and g.wave==2) or (e.state=="deflect" and g.wave==1) else JOY_BUTTON_X)
 		elif g.wave==1 and g.hero.position.x>8.84 and g.hero.position.x<9.59 and g.mode=="idle":
 			press(JOY_BUTTON_Y)
+		if g.mode=="slash" and g.hero.phase>g.move.beat+.075:
+			photo(g.move.name)
 		if g.hero.style==2:switched=true
 	check(g.parries>=1,"blue parry")
 	check(g.evades>=1,"red dodge")

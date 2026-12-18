@@ -1,6 +1,6 @@
 # 血影狂刀 · 烬雨关
 
-**Bloodshadow: Raging Blade**　｜　Windows x64 单场景战斗试玩版 0.1.0
+**Bloodshadow: Raging Blade**　｜　Windows x64 单场景战斗试玩版 0.2.0
 
 雨夜，铸坊关门。斗笠刀客影刹沿栈桥潜入，穿过炉前石阶，攀上悬台迎战镇关使赤魇。
 
@@ -8,7 +8,7 @@
 
 ## 开始试玩
 
-本机双击 `dist/Bloodshadow.exe`。分享试玩版时请使用完整 ZIP，解压后保留同目录的 PCK、DLL 和许可文件。首次启动可能需要等待着色器编译。
+本机发布版在 `E:\Godot\release\血影狂刀\血影狂刀-0.2.0\Bloodshadow.exe`。工程内的构建目录为 `dist`。分享试玩版时请使用完整 ZIP，解压后保留同目录的 PCK、DLL 和许可文件。首次启动可能需要等待着色器编译。
 
 用源码运行时，在 Godot 项目管理器中导入根目录 `project.godot` 并按 F5。开发环境使用本地 Godot 4.9.dev f2547cfee、Forward+、Vulkan、Blender 4.2.9 和 PhysX 5.6.1。仅验证过 Windows x64，中文字体使用系统楷体及微软雅黑。运行时无需安装 Blender 或 PhysX SDK。
 
@@ -33,20 +33,28 @@
 
 - 蓝色「反」字外圈收近时点按格挡。命中前 205 毫秒内可弹反并破势。提前长按能防住蓝光，但会消耗 45 点体力，耗尽后破防。
 - 红色「闪」字亮起后准备闪避。命中前 240 毫秒内在近身范围闪避能触发鬼步、短暂慢动作和反击机会。红光可打穿格挡。
-- 轻击可提前输入下一刀，第三刀增伤。按下格挡或闪避可打断自己的攻击。重击伤害和削势更高。切换武器会取消当前挥刀动作。
-- 寒鸦刀攻守均衡，断魂双刃快而短，斩炉重刃最远、起手最慢。三把武器轻击基础伤害分别为 16、11、26。
+- 轻击可提前输入下一刀，三段连击末段增伤。敌人举刃招架时，前两段轻击会被挡回，接重击或第三段轻击可以破招。按下格挡或闪避可打断自己的攻击。重击伤害和削势更高。切换武器会取消当前挥刀动作。
+- 每把武器都有三段独立轻击和一招重击。双刃交叉出刀时，同一个目标只受一次伤害。数值和出招时机见 `scripts/moves.gd`。
 - 敌人首次降到约四分之一血时短暂失衡。靠近至 2.29 米以内，按 B 或 F 触发 3D 运镜处决，回复 16 点生命，随后自动回到横版。继续普通进攻也能直接击杀。
 - 可击碎木箱。碎块只与场景地面及其他碎块发生物理碰撞，不会挡住人物。
 
+| 武器 | 三段轻击 | 重击 | 基础伤害（轻一 / 轻二 / 轻三 / 重） |
+| --- | --- | --- | --- |
+| 寒鸦刀 | 拔斩、上挑、弓步直刺 | 双手破甲 | 16 / 18 / 24 / 35 |
+| 断魂双刃 | 横切、反手撩、交剪 | 回旋双斩 | 11 / 12 / 19 / 29 |
+| 斩炉重刃 | 斜劈、拖刃挑斩、回身斩 | 沉身下劈 | 26 / 28 / 35 / 52 |
+
+![敌人招架](docs/deflect.png)
 ![蓝光反制](docs/blue.png)
-![处决镜头](docs/finisher.png)
+![处决特写](docs/finisher.png)
+![断雨](docs/execute.png)
 
 ## 工程入口
 
 - `scripts/game.gd` 负责 60 Hz 攻防判定、输入、关卡流程和处决运镜。人物在固定战斗平面上按关卡地形移动。
-- `scripts/actor.gd` 使用 Blender 分件、程序关节和双段腿部逆运动学驱动人物，含斗笠、飘带、举刀、受击、石阶与攀梯动作。
+- `scripts/actor.gd` 和 `scripts/sword_pose.gd` 使用 Blender 分件、双段肢体逆运动学、重心变化和步态周期驱动人物。`scripts/moves.gd` 按刀根和刀尖的运动进行分段扫掠，使用受击胶囊与本招命中集合。动作分层和目标去重借鉴本地 OpenGame 的平台动作模板，代码为 Godot 实现。
 - `scripts/foundry.gd` 组装场景、雨、蒸汽、台阶和破坏物。`impact.gd` 与 `overlay.gd` 负责斩击、受击闪光、预警和战况提示。
-- `source/Foundry.blend` 是可编辑分件源文件，`assets/foundry.glb` 为运行时网格库。修改生成器后可在根目录执行 `blender -b --python-exit-code 1 -P source/model.py`，会重建这两个文件。手工改模前请保留独立副本。`python source/sounds.py` 生成音效、环境声和节奏循环。
+- `source/Foundry.blend` 是可编辑分件源文件，`assets/foundry.glb` 为运行时网格库。修改生成器后可在根目录执行 `blender -b --python-exit-code 1 -P source/model.py`，会重建这两个文件。手工改模前请保留独立副本。`source/pass_art.py` 由生成器读取。使用带 NumPy 的 Python 执行 `python source/sounds.py`，可从波形、滤波噪声和共鸣叠加重新合成 22 条音轨。脚本无需读取音频素材。脚步在支撑脚切换时触发。
 - `source/shards.cpp` 通过 Godot GDExtension 调用 PhysX CPU 刚体，模拟预分块木箱。当前无任意网格实时切割或大型结构坍塌。仓库内有可直接使用的 x64 DLL。重建时在 Visual Studio x64 命令行运行 `source\build.cmd`，可设置 PHYSX 和 GODOT_SRC 覆盖本地 SDK 和引擎路径。引擎源码需先生成 gdextension_interface.gen.h。PhysX 和 Godot 许可见 bin 目录。
 
 ## 测试和导出
@@ -56,9 +64,10 @@
 ```powershell
 godot --headless --import
 godot --headless --fixed-fps 60 --script qa/edges.gd
+godot --headless --fixed-fps 60 --script qa/strikes.gd
 godot --headless --fixed-fps 60 --script qa/play.gd
 New-Item -ItemType Directory -Force dist
 godot --headless --export-release "Windows Desktop" dist/Bloodshadow.exe
 ```
 
-`edges.gd` 验证输入、格挡失败、闪避、重开和碎片等边界条件。`play.gd` 使用模拟手柄事件与动作输入走完关卡。图形模式运行时会把关键帧截图保存到 qa 目录。构建产物、录像和临时日志不纳入版本控制。
+`edges.gd` 验证输入、格挡失败、闪避、重开和碎片等边界条件。`strikes.gd` 检验 12 招的左右方向、近身、有效距离及挥空，还覆盖连招输入、招架和重击反制。`drill.gd` 用图形模式单独检查出招和命中帧。`play.gd` 使用模拟手柄事件与动作输入走完关卡。图形模式运行时会把关键帧截图保存到 qa 目录。构建产物、录像和临时日志不纳入版本控制。

@@ -84,12 +84,19 @@ func _draw():
 	if damage>0:draw_rect(all,Color(.64,.015,.01,.23*damage))
 	if g.mode=="cinema":
 		var t=g.duration-g.remaining
-		var h=92.*smoothstep(0,.31,t)*(1.-smoothstep(1.68,2.12,t))
+		var h=92.*smoothstep(0,.31,t)*(1.-smoothstep(2.5,3.02,t))
 		draw_rect(Rect2(0,0,1600,h),Color.BLACK)
 		draw_rect(Rect2(0,900-h,1600,h),Color.BLACK)
-		if t>.77 and t<1.7:
-			txt("绝",1412,367,88,FIRE,true)
-			txt("命",1412,458,87,CREAM,true)
+		if t>1.55 and t<2.725:
+			var a=smoothstep(1.55,1.79,t)*(1.-smoothstep(2.31,2.725,t))
+			var edge=156 if g.end_side>0 else 1444
+			var name=["断雨","双绝","摧山"][g.hero.style]
+			draw_rect(Rect2(edge-24,302,48,39),Color(.47,.044,.027,.9*a))
+			txt("影刹",edge,329,22,Color(CREAM,a),true)
+			txt(name[0],edge,425,77,Color(CREAM,a),true)
+			txt(name[1],edge,505,77,Color(CREAM,a),true)
+			draw_line(Vector2(edge,542),Vector2(edge,588),Color(GOLD,a),1.5,true)
+		if g.paused:txt("暂  停",800,79,32,CREAM,true)
 		return
 	draw_texture_rect(shade,Rect2(0,0,1600,185),false)
 	draw_set_transform(Vector2(1600,900),PI)
@@ -106,7 +113,7 @@ func _draw():
 	txt("烬 雨 关",1456,59,33,CREAM,true)
 	for i in 3:diamond(1425+i*32,85,7,GOLD if i<=g.wave else Color(.45,.45,.46,.63))
 	txt(["雾港栈桥","炉前石阶","天井悬台"][g.wave],1456,123,18,GOLD,true,sans)
-	if g.distance()<5.9 and e.hp>0 and not g.climbing and (g.wave!=2 or g.upper):
+	if g.active and g.distance()<5.9 and e.hp>0 and not g.climbing and (g.wave!=2 or g.upper):
 		var p=screen(e.body.position+Vector3.UP*(2.29*e.body.scale.x))
 		p.x=clampf(p.x,160,1440)
 		p.y=maxf(p.y,166)
@@ -126,26 +133,29 @@ func _draw():
 			draw_arc(at,49,0,TAU,64,Color(ink,.68),2,true)
 			txt("反" if blue else "闪",at.x,at.y+18,57,ink,true)
 			txt(key,p.x,p.y-59,30,ink,true,sans)
+		elif e.state=="deflect":
+			txt("Y  破招" if pad else "F  破招",p.x,p.y-59,27,GOLD,true)
 		elif e.state=="stun":
 			txt("破 势",p.x,p.y-58,28,GOLD,true)
 	if g.chain>=2 and g.chain_time>0:
 		txt("%02d" % g.chain,104,384,62,GOLD,true)
 		txt("连 斩",103,421,25,CREAM,true)
 	for d in digits:txt(d.value,d.at.x,d.at.y,36,Color(CREAM,minf(d.t*4,1)),true)
-	if hold>0:txt(hint,800,204,53,Color(hue,minf(1,hold*3)),true)
+	if hold>0:txt(hint,800,158,53,Color(hue,minf(1,hold*3)),true)
 	if not g.active:
-		txt("血 影 狂 刀",800,118,62,CREAM,true)
-		txt("烬  雨  关    ·    试  刀",800,158,22,GOLD,true)
+		txt("血 影 狂 刀",700,89,55,CREAM,true)
+		txt("烬  雨  关    ·    试  刀",700,127,21,GOLD,true)
 		txt("左摇杆移动，向右迎战" if pad else "按  D  向右迎战",800,743,31,CREAM,true)
 	elif g.wave==2 and not g.upper:
 		txt(("左摇杆向上" if pad else "按住 W") + "  攀上木梯",800,759,28,GOLD,true)
 	elif g.wave==1 and g.hero.position.x<8:
 		txt("向右登上石阶",800,755,26,GOLD,true)
 	var keys="X 轻击    Y 重击    LB 格挡    RB 闪避    A 跳跃    十字键左右 换武    B 处决" if pad else "左键 轻击    F 重击    右键 格挡    Shift 闪避    空格 跳跃    滚轮 换武    F 处决"
-	txt(keys,800,861,21,CREAM,true,sans)
-	txt("蓝光 · 弹反",672,813,24,g.BLUE,true)
-	txt("红光 · 闪避",928,813,24,Color("ff7663"),true)
-	diamond(800,804,5,GOLD)
+	if not g.active or g.paused:txt(keys,800,861,21,CREAM,true,sans)
+	if not g.active or g.wave==0 or g.paused:
+		txt("蓝光 · 弹反",672,820,24,g.BLUE,true)
+		txt("红光 · 闪避",928,820,24,Color("ff7663"),true)
+		diamond(800,811,5,GOLD)
 	txt("Start 暂停" if pad else "Esc 暂停",1432,859,17,GOLD,false,sans)
 	if g.paused or g.ended!="":
 		draw_rect(all,Color(.005,.011,.023,.77))

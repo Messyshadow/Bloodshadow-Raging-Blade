@@ -8,13 +8,21 @@ float noise(vec2 p) {
 	return mix(mix(hash(b),hash(b+vec2(1,0)),t.x),mix(hash(b+vec2(0,1)),hash(b+1.),t.x),t.y);
 }
 void sky(){
-	vec2 uv=EYEDIR.xy/max(.001,-EYEDIR.z);
-	vec2 p=uv*vec2(8.,28.);
-	float fog=.55*noise(p)+.29*noise(p*2.2)+.14*noise(p*6.)+.055*noise(p*16.);
-	float d=length(uv-vec2(.137,.184));
-	vec3 col=mix(vec3(.021,.041,.077),vec3(.26,.47,.52),clamp(.83-uv.y,0.,1.));
-	col*=.56+fog*.97;
-	col+=vec3(.55,.72,.68)*exp(-13.*d)*fog;
-	col+=vec3(2.,1.92,1.36)*(1.-smoothstep(.042,.043,d))*(1.-.96*fog);
+	vec2 uv=EYEDIR.xy/max(.01,-EYEDIR.z);
+	vec2 p=uv*vec2(5.,20.);
+	float cloud=.55*noise(p)+.29*noise(p*2.2)+.14*noise(p*6.)+.055*noise(p*16.);
+	float d=length(uv-vec2(.078,.167));
+	vec3 light=vec3(.32,.45,.64);
+	vec3 col=mix(vec3(.014,.019,.025),vec3(.154,.23,.34),smoothstep(.315,-.08,uv.y+.17*(cloud-.5)));
+	col+=light*(.64*exp(-12.*d)+.071*exp(-2.*d));
+	col+=vec3(1.35,1.59,1.88)*(1.-smoothstep(.045,.0458,d))*(.98-.53*noise(uv*106.)+.25*noise(uv*39.));
+	col*=clamp(1.48-1.43*cloud,.31,1.);
+	for(int i=0;i<4;i++){
+		float z=float(i);
+		float x=uv.x*4.3+4.76*z;
+		float h=noise(vec2(x,5.8))*0.114+.046*noise(vec2(x*3.2,1.1))+.015*noise(vec2(x*14.,2.))+.008*noise(vec2(x*57.,1.));
+		h-=z*.051+.04+.096*exp(-32.*abs(uv.x-.193));
+		col=mix(col,vec3(.048,.082,.145)*(.96-.18*z)+light*.081*cloud,smoothstep(h+.0025,h-.002,uv.y));
+	}
 	COLOR=col;
 }

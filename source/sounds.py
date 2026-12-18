@@ -1,44 +1,113 @@
-"""Render original mono sample layers for the demo using only Python's standard library."""
-import wave,random,struct,math,os
-from math import sin,cos,pi,exp,tau
-random.seed(33)
-rate=32000
-def sound(name,duration):
-    values=[]
-    low=high=mid=0
-    for i in range(int(duration*rate)):
-        t=i/rate
-        u=t/duration
-        noise=random.uniform(-1,1)
-        low+=.023*(noise-low)
-        mid+=.15*(noise-mid)
-        high+=.41*(noise-high)
-        hiss=noise-high
-        if name=='rain':
-            v=(mid*.33+hiss*.052+low*.31+sin(tau*54*t)*.024+sin(tau*81*t)*.018+sin(tau*109*t)*.008)*(1-.2*cos(tau*u*2))
-        elif name=='hall':
-            beat=t%1.5
-            pulse=(sin(tau*56*beat)+sin(tau*83*beat)*.37+low*2)*exp(-beat*6)
-            note=[216,324,378,432,486,432,324,243][int(t/1.5)]
-            v=.48*pulse+.19*sum(sin(tau*note*beat*k)*exp(-beat*k*2.8)/k for k in (1,2,3,4))+.27*sin(54*t*tau)*sin(t*pi/12)
-        elif name in ('slice','evade','heavy'):
-            f={'slice':295,'evade':159,'heavy':96}[name]
-            v=(low*3+mid*.93+hiss*.17+.11*sin(tau*(f*1.34*t-.62*f*u*t)))*sin(pi*u**.64)**3
-        elif name in ('clang','shift','guard','blue','red'):
-            f={'clang':1020,'shift':622,'guard':401,'blue':736,'red':202}[name]
-            v=sum(sin(tau*(f*k*t+(70 if name in ('blue','red') else 0)*t*t))*exp(-u*4*k**.46)*a for k,a in [(1,.51),(1.506,.24),(2.69,.21),(4.32,.18),(5.27,.14)])
-            v+=(mid+noise)*exp(-u*29)
-        elif name=='step':
-            v=low*4*exp(-u*6)+mid*exp(-u*17)
-        else:
-            f={'hit':85,'slam':53,'wood':111,'end':41}[name]
-            v=sin(tau*f*t*(1.9-.74*u**.21))*exp(-u*6)*.84
-            v+=(noise*.39+mid*1.46+low*3.96)*exp(-u*10)
-            if name=='wood':v+=high*max(0,sin(t*123))*exp(-u*4)
-            else:v+=.27*sin(t*9170)*exp(-u*11)+low*.71*exp(-u*4)
-        values.append(v*min(1,i/30,(duration-t)*40))
-    peak=max(map(abs,values))
-    with wave.open(os.path.join(os.path.dirname(__file__),'../assets/'+name+'.wav'),'wb') as w:
-        w.setparams((1,2,rate,0,'NONE',''))
-        w.writeframes(b''.join(struct.pack('<h',int(31000*math.tanh(v*1.64/peak))) for v in values))
-for key,d in dict(rain=6,hall=12,hit=.36,slam=.61,wood=.49,end=1.06,slice=.29,heavy=.48,evade=.36,clang=1.13,shift=.46,guard=.5,blue=.45,red=.53,step=.14).items():sound(key,d)
+"""Synthetic rain, resonant metal, cloth and score. No audio inputs.
+Run with Blender 4.2 bundled Python or Python 3 + NumPy.
+"""
+from pathlib import Path
+import wave
+import numpy as np
+
+OUT = Path(__file__).resolve().parents[1] / "assets"
+SR = 48000
+rng = np.random.default_rng(7619)
+
+def time(seconds):
+    return np.arange(round(seconds*SR))/SR
+
+def noise(t, low, high):
+    # Shape white noise in the frequency domain, including a high-pass on each layer.
+    f=np.fft.rfftfreq(t.size,1/SR)
+    a=np.fft.rfft(rng.normal(size=t.size))
+    a*=np.exp(-(f/high)**4)*(1.-np.exp(-(f/low)**4))
+    x=np.fft.irfft(a,n=t.size)
+    return x/max(1e-8,x.std())
+
+def sine(freq,t):
+    return np.sin(np.pi*2*freq*t)
+
+def fall(t,decay,rise=.001):
+    return np.exp(-t/decay)*(-np.expm1(-t/rise))
+
+def chirp(t,base,drop,decay):
+    return sine(1.,base*t+drop*decay*(-np.expm1(-t/decay)))
+
+def delay(x,dt):
+    d=int(SR*dt)
+    return np.pad(x,(d,0))[:len(x)]
+
+def export(name,x,peak=.88,space=0.,loop=False):
+    track=[]
+    for side in (0,1):
+        v=x.copy()
+        if space:
+            for i in range(21):
+                lag=.016+.009*i+rng.uniform(.001,.011)
+                v+=delay(x,lag)*space*np.exp(-i*.152)*(-1 if i%3==0 else 1)
+        if not loop:
+            v[-960:]*=np.linspace(1.,0.,960)
+            v[:15]*=np.linspace(0.,1.,15)
+        track.append(v)
+    x=np.stack(track,axis=1)
+    x=np.tanh(x*1.65/np.max(np.abs(x)))*peak
+    with wave.open(str(OUT/(name+".wav")),"wb") as w:
+        w.setparams((2,2,SR,0,"NONE",""))
+        w.writeframes((x*32764).astype("<i2").tobytes())
+
+def steel(t,f,life):
+    return sum(a*sine(f*k,t)*fall(t,life/k**.68,.00065)
+               for k,a in [(1,.82),(1.438,.38),(2.154,.43),(2.893,.21),(4.36,.12),(6.523,.068)])
+
+# Dry leather on wet stone: two short contacts, no bass drum or pitched click.
+for j,key in enumerate(("step","step_b","step_c","step_d","land")):
+    t=time(.23)
+    heel=noise(t,105,377+33*j)*fall(t,.018,.004)*.7
+    toe=noise(t,300,1130)*fall(t,.026,.01)*.28
+    wet=noise(t,1550,4600)*fall(t,.032,.011)*.093
+    export(key,heel+delay(toe,.026+.004*j)+delay(wet,.018),.36 if j<4 else .53)
+
+for key,dur,center,low,hi in (("slice",.24,.066,420,6400),("flick",.176,.044,800,8150),
+        ("heavy",.45,.135,118,3490),("evade",.39,.126,210,1440),("draw",.54,.074,540,5600)):
+    t=time(dur)
+    s=t/center
+    rush=noise(t,low,hi)*np.exp(-((s-.84)/.59)**2)
+    body=noise(t,57,low+135)*np.exp(-((s-1.29)/.71)**2)
+    trail=chirp(t,low/2,hi*.31,center*.92)*np.exp(-((s-1.)/.56)**2)
+    export(key,.42*rush+body+.16*trail,.76,.076)
+
+for key,base,pitch,weight in (("hit",100,881,.42),("hit_b",117,1195,.51),("slam",61,572,.78),
+                              ("end",47,650,1.12),("wood",143,240,.41),("guard",137,539,.49)):
+    t=time(weight+.39)
+    crush=noise(t,181,1847)*fall(t,.026)*.54
+    bite=noise(t,840,8300)*fall(t,.012)*.49
+    mass=chirp(t,base,137,.013)*fall(t,weight*.145,.002)*1.33
+    echo=noise(t,40,153)*fall(t,weight*.246,.019)*.29
+    if key=="wood":
+        ring=sum(delay(noise(t,170,2500)*fall(t,.024),u)*.33 for u in (.02,.067,.114,.153))
+    else:
+        ring=steel(t,pitch,weight*.29)*(.76 if key=="guard" else .31)
+    export(key,bite+delay(mass,.008)+delay(crush,.004)+delay(ring,.015)+echo,.96,.137)
+
+for key,f,life in (("clang",1345,.43),("shift",1644,.107),("blue",1113,.19),("red",346,.18)):
+    t=time(life*4.4)
+    strike=noise(t,770,8100)*fall(t,.018)*.48
+    if key in ("blue","red"):
+        strike=chirp(t,f*.76,f*.36,.071)*fall(t,.096,.014)
+    export(key,steel(t,f,life)+delay(steel(t,f*1.018,life*.54),.006)*.49+strike,.86,.184)
+
+# Cyclic filtered rain, distant drops and a sparse pentatonic soundscape.
+t=time(8.)
+rain=(noise(t,800,8500)*.14+noise(t,124,1110)*.24+noise(t,44,243)*.28)*(.87+.13*sine(.25,t))
+for _ in range(175):
+    i=rng.integers(0,len(t)-4000)
+    u=t[:3900]
+    rain[i:i+3900]+=.31*chirp(u,rng.uniform(600,1600),-390,.009)*fall(u,.013,.001)
+export("rain",rain,.64,loop=True)
+t=time(24.)
+music=(sine(49,t)+.29*sine(73.5,t)+.26*sine(98.125,t))*(.12+.061*sine(.125,t))
+music+=.062*noise(t,60,128)
+for start,note in [(0,147),(3.57,220.5),(4.03,196),(7.5,130.67),(11,98),(13.92,294),(14.42,261.33),(16,196),(20.5,110.25)]:
+    u=time(5.)
+    pluck=sum((1/k**1.29)*chirp(u,note*k*(1+.0006*k*k),k*3,.14)*fall(u,1.58/k**.55,.009)
+              for k in range(1,11))
+    pluck+=.04*noise(u,478,3720)*fall(u,.044)
+    for dt,gain in [(0,.49),(.152,.095),(.381,.059),(.69,.032)]:
+        music[(np.arange(u.size)+round((start+dt)*SR))%len(t)]+=gain*pluck
+export("hall",music,.74,loop=True)

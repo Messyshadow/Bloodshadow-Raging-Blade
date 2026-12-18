@@ -1,0 +1,81 @@
+extends RefCounted
+# One row per move. Contact is normalized to the move's own clock.
+# Named body arcs are shared with the finisher director.
+const BOOK = [
+	[["draw",.34,.35,.32,16,13,.048,.19],["rise",.36,.39,.4,18,16,.057,.27],
+	 ["pierce",.47,.43,.72,24,27,.078,.54],["breaker",.696,.558,.77,35,46,.11,.83]],
+	[["cross",.242,.365,.29,11,9,.034,.126],["reverse",.252,.384,.33,12,10,.037,.162],
+	 ["scissor",.392,.468,.52,19,18,.061,.34],["whirl",.565,.532,.75,29,38,.092,.66]],
+	[["chop",.491,.424,.51,26,22,.072,.38],["heave",.527,.47,.58,28,29,.084,.51],
+	 ["wheel",.646,.53,.69,35,39,.093,.69],["mountain",.845,.618,.87,52,66,.137,1.17]]
+]
+const LENGTH = [1.19,.76,1.4]
+var name=""
+var seconds=0.
+var beat=0.
+var travel=0.
+var damage=0
+var poise=0
+var stop=0.
+var push=0.
+var hand=0
+var length=0.
+var touched={}
+var paths={}
+var box_checked=false
+var sounded=false
+var strong=false
+var index=0
+
+func begin(style,cut):
+	var row=BOOK[style][cut]
+	name=row[0]
+	seconds=row[1]
+	beat=row[2]
+	travel=row[3]
+	damage=row[4]
+	poise=row[5]
+	stop=row[6]
+	push=row[7]
+	hand=1 if name=="reverse" else 0
+	strong=cut==3
+	index=cut
+	length=LENGTH[style]
+	box_checked=false
+	sounded=false
+	touched.clear()
+	paths.clear()
+
+func can_chain(phase):
+	return phase>beat+(.195 if strong else .252)
+
+func step_at(t):
+	var drive=smoothstep(beat-.21,beat+.085,t)
+	return travel*drive-(.155 if strong else .044)*sin(PI*smoothstep(.0,beat,t))
+
+# A stroke owns a set of victims. Sweeps interpolate both ends between simulation
+# samples so that a fast cut cannot tunnel past a narrow hurt capsule.
+func sample(actor,i):
+	var sword=actor.swords[i]
+	var hilt=sword.global_position
+	var tip=sword.to_global(Vector3(length,.117,0))
+	var last=paths.get(i,[hilt,tip])
+	paths[i]=[hilt,tip]
+	return [last[0],last[1],hilt,tip]
+
+func contact(victim,points):
+	if touched.has(victim):return null
+	var center=victim.global_position
+	var top=center+Vector3.UP*1.68*victim.scale.y
+	var low=center+Vector3.UP*.48
+	var radius=.372*victim.scale.x+.078
+	var steps=clampi(ceili(points[1].distance_to(points[3])/.105),1,22)
+	for i in range(steps+1):
+		var u=float(i)/steps
+		var a=points[0].lerp(points[2],u)
+		var b=points[1].lerp(points[3],u)
+		var nearest=Geometry3D.get_closest_points_between_segments(a,b,low,top)
+		if nearest[0].distance_squared_to(nearest[1])<=radius*radius:
+			touched[victim]=true
+			return nearest[0]
+	return null
