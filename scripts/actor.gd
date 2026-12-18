@@ -35,6 +35,9 @@ var leg_stance=.98
 var entry_rot=[]
 var arm_chain=[]
 var mantle=[]
+const Slide=preload("res://scripts/slide.gd")
+var slide_yaw=0.
+var recovering=false
 var form=[]
 var disarmed=false
 var torso_state=Vector3.ZERO
@@ -106,6 +109,22 @@ func equip(w):
 		swords[1].mesh = library["Hook"]
 
 func animate(dt):
+	var stance=form
+	var feet=[]
+	var glide=0.
+	if Slide.FORMS.has(pose):
+		var f=phase*30.
+		var k=Slide.sample(Slide.FORMS[pose],f)
+		feet=[k[4],k[5]]
+		stance=[k[1],k[2],k[3],1.19]+k.slice(6)
+		if pose=="dodge":glide=smoothstep(3.,8.,f)*(1.-smoothstep(15.,21.,f))
+		if style==2:
+			var rot=Basis(Vector3.UP,-k[10])*Basis(Vector3.BACK,k[9])
+			var off=Vector3(k[6],k[7],k[8])-rot.x*.18
+			stance[9]=off.x
+			stance[10]=off.y
+			stance[11]=off.z
+	elif pose=="sweep":stance=Slide.sweep_pose(phase)
 	clock += dt
 	var action=technique if pose=="slash" else pose
 	if last_action!=action or dt<=0:
@@ -121,6 +140,7 @@ func animate(dt):
 	turn_timer=maxf(0.,turn_timer-dt)
 	last_facing=facing
 	rotation.y = (PI if facing < 0 else 0.) + PI*smoothstep(0.,.143,turn_timer)
+	if Slide.FORMS.has(pose):rotation.y=slide_yaw
 	hurt_light = maxf(0,hurt_light-dt*6)
 	torso_glow.albedo_color.a = hurt_light
 	var weight_time=clock*(1.84 if guard else 2.31)+(1.26 if guard else 0.)
@@ -192,13 +212,6 @@ func animate(dt):
 			blade=-1.82
 			rear=-.95
 			back=.31
-		"dodge":
-			dip = .38*sin(PI*t)+.085
-			lean = -.9
-			arm = -1.23
-			blade = -2.86
-			rear = .91
-			step = .81-.52*t
 		"stun","hurt","fall":
 			lean = .46*(1.-t) if pose=="hurt" else -.59
 			arm = -.52
@@ -240,19 +253,21 @@ func animate(dt):
 	flinch=move_toward(flinch,0.,dt*4.6)
 	lean+=flinch*impact_pitch
 	twist-=flinch*.38
-	if not form.is_empty():
-		lean=form[0]
-		twist=form[1]
-		dip=form[2]
-		step=form[3]
+	if not stance.is_empty():
+		lean=stance[0]
+		twist=stance[1]
+		dip=stance[2]
+		step=stance[3]
 	var blend=1. if dt==0. else 1.-exp(-dt*(48. if striking or pose in ["hurt","fall","deflect"] else 19.))
-	if not form.is_empty():blend=1.
+	if not stance.is_empty():blend=1.
 	torso_state=torso_state.lerp(Vector3(lean,twist,dip),blend)
 	trunk.position.y=.965-torso_state.z
+	if pose=="retreat":trunk.position.y+=.132*sin(PI*clampf((phase*30.-5.)/14.,0.,1.))
 	dip=torso_state.z
 	trunk.rotation=Vector3(.029*walk-.036*breath,torso_state.y,torso_state.x)
 	head.rotation.z = -torso_state.x*.73-.077+.022*sin(weight_time+.76)+.25*flinch
 	head.rotation.y=-torso_state.y*.62
+	head.rotation.z-=.182*glide
 	leg_stance=lerpf(leg_stance,step,1. if dt==0 else (1.-exp(-dt*(49. if run>.1 or striking else 18.))))
 	for i in 2:
 		var side = 1-i*2
@@ -270,7 +285,9 @@ func animate(dt):
 			aim=.14
 		if pose=="air":
 			lift=.27 if i==0 else .08
-		var offset=aim*.389
+		if pose=="air_step":lift=.34 if i==0 else .17
+		var offset=aim*.389 if feet.is_empty() else feet[i]
+		lift+=glide*(.023 if i==0 else .059)
 		if stairs:
 			var contact=position.x+facing*offset+.089
 			var height=clampf(ceilf((contact-5.)*3.)/6.,0.,2.)
@@ -284,7 +301,7 @@ func animate(dt):
 		hips[i].position.y = trunk.position.y
 		hips[i].rotation.z = atan2(offset,drop)+bend
 		knees[i].rotation.z = -acos(clampf((dist*dist-.445*.445-.422*.422)/(2*.445*.422),-1,1))
-		boots[i].rotation.z = -hips[i].rotation.z-knees[i].rotation.z-.23*maxf(0.,lift)
+		boots[i].rotation.z = -hips[i].rotation.z-knees[i].rotation.z-.23*maxf(0.,lift)+.99*glide
 		var upper = arm if i==0 else rear
 		var lower = fore if i==0 else back
 		var damp=1. if dt==0 else 1.-exp(-dt*(55 if pose=="slash" else 29))
@@ -293,11 +310,11 @@ func animate(dt):
 		elbows[i].basis=elbows[i].basis.slerp(Basis(Vector3.BACK,lower),damp).orthonormalized()
 		swords[i].basis=swords[i].basis.slerp(Basis(Vector3.BACK,(blade if i==0 else alt)-lean-upper-lower),damp).orthonormalized()
 		swords[i].visible = pose!="climb" and (i==0 or (style==1 and not guard))
-	if not form.is_empty():
+	if not stance.is_empty():
 		for i in 2:
 			var j=4+i*5
-			var goal=Vector3(form[j],trunk.position.y+.355+form[j+1],form[j+2])
-			motion.reach(self,i,goal,Basis(Vector3.UP,-form[j+4])*Basis(Vector3.BACK,form[j+3]),1.)
+			var goal=Vector3(stance[j],trunk.position.y+.355+stance[j+1],stance[j+2])
+			motion.reach(self,i,goal,Basis(Vector3.UP,-stance[j+4])*Basis(Vector3.BACK,stance[j+3]),1.)
 		swords[0].visible=not disarmed
 	elif striking:
 		motion.solve(self)
@@ -312,6 +329,10 @@ func animate(dt):
 				wrist=Vector3(.54+.051*shift,-.089+.052*breath,.193)
 				pitch=.146+.11*breath-.08*walk
 				yaw=-.164
+				if recovering:
+					wrist=Vector3(.375,-.199+.036*breath,.226)
+					yaw=1.079
+					pitch=-.087
 			elif style!=2 and not stairs:
 				wrist=wrist.lerp(Vector3(-.28-.09*walk,-.423,.331),run)
 				pitch=lerpf(pitch,-2.992,run)
@@ -343,7 +364,7 @@ func animate(dt):
 		elif pose!="wind":
 			motion.reach(self,1,mid+Vector3(-.379+.32*walk,-.249+.073*breath,-.253),
 				Basis(Vector3.BACK,-2.66+.168*walk+.093*shift),.94)
-	if entry<1. and form.is_empty():
+	if entry<1. and stance.is_empty():
 		for i in arm_chain.size():
 			var joint=arm_chain[i]
 			joint.basis=entry_rot[i].slerp(joint.basis,smoothstep(0.,1.,entry)).orthonormalized()
@@ -356,6 +377,9 @@ func animate(dt):
 			var furl=(.75*run+(.58 if pose in ["counter","brace"] else 0.)+(.58*motion.weight if striking else .0))
 			var tail=Vector3(-u*(.53+.22*furl+.076*sin(j*1.91)),u*(-.523+.426*furl+.089*sin(6.*clock+j*.67-u*4.)),u*.102*(j-1.5))
 			for s in [-1.,1.]:
+				if glide>0.:
+					var wind=Vector3(-u*.73,.062*u+.032*sin(5.*u+j)*u,u*.092*(j-1.5))
+					tail=tail.lerp(trunk.basis.inverse()*wind,glide)
 				cloth.surface_set_normal(Vector3(0,.85,.45))
 				cloth.surface_add_vertex(tail+Vector3(0,.023*s*sin(k*.29),s*(.098-.063*u)))
 		cloth.surface_end()
@@ -366,6 +390,9 @@ func animate(dt):
 		for k in 17:
 			var f = k/16.
 			var p = Vector3(-f*(.94-.26*j+.38*run+(.35*motion.weight if striking else 0.)),f*(.155*sin(clock*5-f*7+j)-.22+.23*run-.13*j),.082*sin(clock*4+f*6)*f)
+			if glide>0.:
+				var wind=Vector3(-f*(1.26-.23*j),f*(.172+.121*sin(clock*8-f*8+j)),p.z)
+				p=p.lerp(trunk.basis.inverse()*wind,glide)
 			strip.surface_add_vertex(p)
-			strip.surface_add_vertex(p+Vector3.DOWN*(.098-.045*j)*(1.-.79*f))
+			strip.surface_add_vertex(p+Vector3.DOWN.lerp(trunk.basis.inverse()*Vector3.DOWN,glide)*(.098-.045*j)*(1.-.79*f))
 		strip.surface_end()

@@ -160,7 +160,8 @@ func _draw():
 	bar(132,83,247,9,g.energy/100.,Color("439385"))
 	minimap(g)
 	slots(g)
-	if g.active and not g.below and g.mode not in ["counter","brace"] and g.distance()<5.9 and e.hp>0 and not g.climbing and (g.wave!=2 or g.upper):
+	var ghost_step=g.mode=="dodge" and g.slide.perfect
+	if g.active and not ghost_step and not g.below and g.mode not in ["counter","brace"] and g.distance()<5.9 and e.hp>0 and not g.climbing and (g.wave!=2 or g.upper):
 		var p=screen(e.body.position+Vector3.UP*(2.29*e.body.scale.x))
 		p.x=clampf(p.x,160,1440)
 		p.y=maxf(p.y,166)
@@ -173,13 +174,14 @@ func _draw():
 			var blue=e.type=="blue"
 			var ink=g.BLUE if blue else g.RED
 			var key=("LB" if pad else "右键") if blue else ("RB" if pad else "Shift")
-			var at=screen(e.body.position+Vector3.UP*1.53)
+			var at=screen(e.body.position+Vector3.UP*1.53) if blue else p+Vector2(0,-110)
+			if not blue:at.y=maxf(88,at.y)
 			var r=49+69*e.t/e.span
 			draw_circle(at,48,Color(.014,.024,.03,.67))
 			draw_arc(at,r,0,TAU,64,ink,4,true)
 			draw_arc(at,49,0,TAU,64,Color(ink,.68),2,true)
 			txt("反" if blue else "闪",at.x,at.y+18,57,ink,true)
-			txt(key,p.x,p.y-59,30,ink,true,sans)
+			txt(key,p.x if blue else at.x+107,p.y-59 if blue else at.y+9,30,ink,true,sans)
 		elif e.state=="deflect":
 			txt("Y  破招" if pad else "F  破招",p.x,p.y-59,27,GOLD,true)
 		elif e.state=="stun":
@@ -188,7 +190,7 @@ func _draw():
 		txt("%02d" % g.chain,104,384,62,GOLD,true)
 		txt("连 斩",103,421,25,CREAM,true)
 	for d in digits:txt(d.value,d.at.x,d.at.y,36,Color(CREAM,minf(d.t*4,1)),true)
-	if hold>0:txt(hint,800,142,39,Color(hue,minf(1,hold*3)),true)
+	if hold>0:txt(hint,675 if hint=="鬼 步" else 800,142,39,Color(hue,minf(1,hold*3)),true)
 	if not g.active:
 		txt("血 影 狂 刀",700,89,55,CREAM,true)
 		txt("烬  雨  关    ·    试  刀",700,127,21,GOLD,true)

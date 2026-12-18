@@ -35,6 +35,7 @@ func run():
 	g.resolve_attack()
 	check(g.hp<100 and g.parries==0,"red pierces block")
 	setup("red")
+	g.mode="dodge"
 	g.dodge_age=.225
 	g.resolve_attack()
 	check(g.evades==1 and g.hp==100 and g.foe.state=="stun","timed evade breaks guard")

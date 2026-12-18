@@ -36,11 +36,13 @@ func burst(at,tint,count):
 		retain(m,randf_range(.115,.416),Vector3(cos(a),sin(a),randf_range(-.47,.47))*randf_range(1.,7.7))
 
 func ghost(actor):
-	for body in [actor.head,actor.trunk,actor.hips[0],actor.hips[1]]:
+	for body in [actor.head,actor.trunk]+actor.hips+actor.knees+actor.boots+actor.arms+actor.elbows+actor.swords:
+		if not body.visible:continue
 		var m=MeshInstance3D.new()
 		m.mesh=body.mesh
-		m.material_override=unlit(Color(.25,.65,.79,.21))
-		retain(m,.14)
+		m.material_override=unlit(Color(.45,.68,.8,.044))
+		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		retain(m,.106)
 		m.global_transform=body.global_transform
 
 # Each ribbon is the swept surface of a real blade in world space.
@@ -120,3 +122,16 @@ func splash(at,side):
 		m.material_override=unlit(Color(.62,.81,.97,.64))
 		m.position=at+Vector3(randf_range(-.21,.17),.028,randf_range(-.13,.29))
 		retain(m,randf_range(.096,.29),Vector3(side*randf_range(.7,3.9),randf_range(.54,2.55),randf_range(-1.,1.)))
+
+func wake(at,side):
+	# Ballistic fan behind the heels, fine mist above a short white crest.
+	for j in 24:
+		var m=MeshInstance3D.new()
+		m.mesh=BoxMesh.new()
+		m.mesh.size=Vector3(randf_range(.024,.084),.011,.012)
+		m.material_override=unlit(Color(.59,.78,.94,.76))
+		m.position=at+Vector3(randf_range(-.18,.17),.041,randf_range(-.134,.29))
+		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var v=Vector3(side*randf_range(.95,4.17),randf_range(1.38,3.74),randf_range(-1.,1.))
+		m.rotation.z=atan2(v.y,v.x)
+		retain(m,randf_range(.119,.282),v)

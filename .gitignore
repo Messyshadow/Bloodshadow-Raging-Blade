@@ -28,6 +28,7 @@ mono_crash.*.json
 /qa/*
 !/qa/.gdignore
 !/qa/play.gd
+!/qa/slide.gd
 !/qa/storyboard.gd
 !/qa/edges.gd
 !/qa/strikes.gd

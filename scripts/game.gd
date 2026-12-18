@@ -19,7 +19,10 @@ const RED=Color("ff3434")
 const GOLD=Color("ffda89")
 const JADE=Color("6dffde")
 const PARRY=.205
-const EVADE=.24
+const Slide=preload("res://scripts/slide.gd")
+const EVADE=Slide.LAST/60.
+var slide=Slide.new()
+var sweep_left=0.
 var stage=Stage.new()
 var cam=Camera3D.new()
 var hero=Actor.new()
@@ -213,6 +216,7 @@ func restart():
 		e.body.pace=0
 		e.body.hurt_light=0
 		e.body.flinch=0
+		e.body.recovering=false
 		e.body.show()
 		e.body.animate(0)
 	mode="idle"
@@ -225,6 +229,7 @@ func restart():
 	vz=0
 	guard_age=10.
 	dodge_age=10.
+	sweep_left=0.
 	buffered=""
 	chain=0
 	chain_time=0
@@ -295,12 +300,22 @@ func _physics_process(real):
 	explored=maxf(explored,hero.position.x)
 	hero.animate(dt)
 	if mode=="slash":sample_attack()
+	if mode=="dodge" and slide.perfect:
+		var f=Slide.frame(dodge_age)
+		if f>=slide.next_ghost and f<=18:
+			fx.ghost(hero)
+			slide.next_ghost=f+3
 	if hero.heel and hero.pose in ["idle","climb"] and absf(hero.pace)>1.:
 		foot_index=(foot_index+1)%4
 		play(["step","step_b","step_c","step_d"][foot_index],-22.4)
+	foe.body.recovering=sweep_left<0. and foe.state=="stun"
 	foe.body.animate(dt)
 	if mode=="counter":counter.trail(self)
 	elif mode=="cinema":cinematic_trail()
+	elif foe.body.pose=="sweep" and foe.body.phase>-.146 and foe.body.phase<.35:
+		var blade=foe.body.swords[0]
+		var handle=blade.global_position
+		fx.trail("sweep",[handle,handle,blade.to_global(Vector3(.49,0,0)),blade.to_global(Vector3(1.36,.31,0))],Color("ffc9a3"),.092)
 	elif foe.state=="strike" and foe.body.phase<.655:
 		var sword=foe.body.swords[0]
 		var p=sword.global_position
@@ -387,12 +402,16 @@ func play_hero(dt):
 	if chain_time<=0:chain=0
 	if combo_timeout<=0:combo=0
 	if buffer_time<=0:buffered=""
-	if mode!="idle" and remaining<=0:mode="idle"
+	if mode=="dodge":
+		if Slide.frame(dodge_age)>30 or (Slide.frame(dodge_age)>=Slide.CANCEL and (events.has("light") or events.has("heavy"))):
+			hero.position.z=0.
+			mode="idle"
+	elif mode!="idle" and remaining<=0:mode="idle"
 	var dx=Input.get_axis("west","east")
 	var dy=Input.get_axis("descend","ascend")
 	if not active and (absf(dx)>.1 or not events.is_empty() or absf(dy)>.1):
 		active=true
-	if mode=="idle" and not climbing:supplies_and_passage(dy)
+	if mode=="idle" and not climbing and not events.has("evade"):supplies_and_passage(dy)
 	if not climbing and wave==2 and mode=="idle" and ((not upper and hero.position.x>17.77 and dy>.3) or (upper and hero.position.x<19.85 and dy<-.3 and distance()>3)):
 		climbing=true
 		hero.position.x=18.47
@@ -433,13 +452,7 @@ func play_hero(dt):
 			buffered="heavy"
 			buffer_time=.23
 		if cooldown<=0 and take("evade"):
-			dodge_dir=signf(dx) if absf(dx)>.2 else (direction() if distance()<3.2 else hero.facing)
-			hero.facing=dodge_dir
-			dodge_age=0
-			cooldown=.53
-			play("evade",-6)
-			action("dodge",.344)
-			buffered=""
+			slide.begin(self,dx)
 		elif take("guard"):
 			guard_age=0
 			buffered=""
@@ -469,9 +482,7 @@ func play_hero(dt):
 	hero.pace=0.
 	var on_floor=hero.position.y<=ground(hero.position.x)+.018 and vz<=0
 	if mode=="dodge":
-		move_x(dodge_dir*dt*(10.7-7.*hero.phase),true)
-		if int(hero.phase*10)!=int((hero.phase-dt/duration)*10):
-			fx.ghost(hero)
+		slide.advance(self,on_floor)
 	elif mode=="slash":
 		move_x(hero.facing*(move.step_at(hero.phase)-move.step_at(maxf(0.,hero.phase-dt/duration))))
 		if not move.sounded and hero.phase*duration>=move.beat*duration-(.135 if heavy else .066):
@@ -603,6 +614,7 @@ func impact(at,tint,stop,strength):
 	if pad:Input.start_joy_vibration(pad_id,minf(strength*7,1),minf(strength*5,1),stop+.058)
 
 func enemy_state(state,time):
+	sweep_left=0.
 	foe.state=state
 	foe.t=time
 	foe.span=time
@@ -653,11 +665,14 @@ func play_enemy(dt):
 			if foe.t<=0:enemy_state("wait",.034)
 		"wind":
 			body.pose="wind"
+			if foe.type=="red":
+				body.pose="sweep"
+				body.phase-=1.
 			if foe.t>.286:body.facing=-direction()
 			if foe.type!="plain":
 				signal_lamp.position=body.position+Vector3(.24*body.facing,1.76,.63)
 				signal_lamp.light_color=BLUE if foe.type=="blue" else RED
-				signal_lamp.light_energy=4.1+9.*body.phase
+				signal_lamp.light_energy=lerpf(2.7,7.8,1.-foe.t/foe.span)
 				if foe.t<=(PARRY if foe.type=="blue" else EVADE) and not foe.lit:
 					foe.lit=true
 					fx.burst(body.position+Vector3.UP*1.76,signal_lamp.light_color,11)
@@ -667,13 +682,26 @@ func play_enemy(dt):
 				body.pose="slash"
 				body.phase=.39
 				enemy_state("strike",.32)
+				if foe.type=="red":
+					body.pose="sweep"
+					body.phase=0.
 				resolve_attack()
 		"strike":
 			body.pose="slash"
-			body.phase=.39+.61*body.phase
+			if foe.type=="red":body.pose="sweep"
+			else:body.phase=.39+.61*body.phase
 			if foe.t<=0:enemy_state("wait",.57-.096*wave)
 		"stun":
 			body.pose="stun"
+			if sweep_left>0.:
+				sweep_left-=dt
+				body.pose="sweep"
+				body.phase=minf(1.,1.-sweep_left/.32)
+				if sweep_left<=0.:sweep_left=-1.
+			elif sweep_left<0.:
+				# Recover the blade and face the player while still vulnerable.
+				body.pose="idle"
+				body.facing=-direction()
 			if foe.t<=0:
 				foe.armor=100.
 				enemy_state("wait",.32)
@@ -692,16 +720,24 @@ func resolve_attack():
 	play("heavy",-5)
 	if absf(b.position.y-hero.position.y)>1.32:return
 	var at=hero.position+Vector3(0,1.12,.19)
-	if dodge_age<=EVADE and distance()<3.59:
-		impact(at,JADE,.052,.055)
-		slow=.39
+	var passed=(slide.start_x-b.position.x)*b.facing>0. and direction()==b.facing and absf(slide.start_x-b.position.x)<2.55
+	if mode=="dodge" and Slide.safe(dodge_age) and (distance()<=2.54 or passed):
+		slide.perfect=true
+		slide.next_ghost=Slide.frame(dodge_age)+1
+		shake=.021
+		slow=.34
+		if pad:Input.start_joy_vibration(pad_id,.27,.11,.098)
 		evades+=1
 		play("shift",-3)
 		ui.announce("鬼 步",JADE)
-		if kind=="red":stagger(1.55)
+		if kind=="red":
+			stagger(1.55)
+			sweep_left=.32
+			b.pose="sweep"
+			b.phase=0.
 		return
 	if distance()>2.54 or (direction()==b.facing and distance()>.52):return
-	if dodge_age<.31:return
+	if mode=="dodge":hero.position.z=0.
 	if kind!="red" and guard_age<=PARRY and mode not in ["hurt","slash"]:
 		parries+=1
 		energy=minf(100,energy+32)
@@ -732,6 +768,8 @@ func resolve_attack():
 	hero.hurt_light=.89
 	vx=-direction()*4.4
 	action("hurt",.31)
+	hero.pose="hurt"
+	hero.phase=0.
 	chain_time=0.
 	impact(at,RED,.079,.13)
 	play("slam",-3)
@@ -882,6 +920,12 @@ func update_camera(dt):
 		var aim=(hero.position+foe.body.position)*.5+Vector3.UP*1.31
 		pos=pos.lerp(aim+Vector3(-hero.facing*.65,.32,6.96),weight)
 		focus=focus.lerp(aim,weight)
+	if mode=="dodge" and slide.variant=="dodge" and not below and absf(foe.body.position.y-y)<1.42 and (foe.body.position.x-slide.start_x)*dodge_dir>0.:
+		var frame=dodge_age*60.
+		var amount=smoothstep(0.,7.,frame)*(1.-smoothstep(17.,29.,frame))*(1.-smoothstep(2.4,4.1,distance()))
+		var aim=Vector3(foe.body.position.x+dodge_dir*lerpf(-.863,.672,smoothstep(5.,23.,frame)),y+1.38,0)
+		pos=pos.lerp(aim+Vector3(0,.47,8.56),amount)
+		focus=focus.lerp(aim,amount)
 	if mode=="cinema":
 		var t=duration-remaining
 		blend=smoothstep(.0,.337,t)*(1.-smoothstep(2.477,3.032,t))

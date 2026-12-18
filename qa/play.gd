@@ -81,7 +81,7 @@ func start():
 		if beat and e.t<.39 and red:photo("red")
 		if g.mode=="bounce":photo("deflect")
 		if g.freeze>0 and g.parries:photo("parry")
-		if g.freeze>0 and g.evades:photo("dodge")
+		if g.mode=="dodge" and g.evades:photo("dodge")
 		if g.chain>0 and g.freeze>0:photo("attack")
 		if g.wave==2 and beat:photo("boss")
 		if g.close_kill():
