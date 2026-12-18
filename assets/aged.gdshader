@@ -4,6 +4,9 @@ uniform vec4 tint : source_color;
 uniform float metal;
 uniform float polish;
 uniform bool backdrop;
+uniform bool costume;
+uniform bool paving;
+uniform bool distant;
 varying vec3 p;
 varying vec3 normal;
 void vertex(){
@@ -12,6 +15,7 @@ void vertex(){
 }
 void fragment(){
 	vec2 uv = abs(normal.y)>.6 ? p.xz : (abs(normal.x)>.72 ? p.zy : p.xy);
+	if(costume) uv*=3.15;
 	float n=texture(wear,uv*.35).r;
 	float dirt=texture(wear,uv*vec2(1.4,.37)).r;
 	float scar=texture(wear,uv*vec2(.91,3.8)).r;
@@ -30,6 +34,18 @@ void fragment(){
 	SPECULAR=.66;
 	vec3 a=dFdx(VERTEX), b=dFdy(VERTEX);
 	vec3 u=cross(b,NORMAL), v=cross(NORMAL,a);
-	float h=(scar*.52+detail*.48+.27*grit)*.009;
+	if(distant){ROUGHNESS=.91;SPECULAR=.12;ALBEDO*=.51;}
+	if(costume){
+		ALBEDO=tint.rgb*(.46+.98*light+.26*detail);
+		METALLIC=metal*.78;
+		ROUGHNESS=clamp(polish+.12*grit-.12*light,.24,.94);
+	}
+	if(paving){
+		float pool=smoothstep(.405,.48,n+.07*scar)*max(0.,normal.y);
+		ROUGHNESS=mix(.48,.063,pool);
+		METALLIC=.21+.33*pool;
+		ALBEDO*=mix(1.,.64,pool);
+	}
+	float h=(scar*.52+detail*.48+.27*grit)*(costume?.0014:.013);
 	NORMAL=normalize(max(abs(dot(a,u)),.0000001)*NORMAL-sign(dot(a,u))*(dFdx(h)*u+dFdy(h)*v));
 }

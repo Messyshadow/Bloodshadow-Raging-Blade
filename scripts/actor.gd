@@ -35,6 +35,8 @@ var leg_stance=.98
 var entry_rot=[]
 var arm_chain=[]
 var mantle=[]
+var form=[]
+var disarmed=false
 var torso_state=Vector3.ZERO
 var hurt_light = 0.0
 var torso_glow = StandardMaterial3D.new()
@@ -53,9 +55,7 @@ func assemble(meshes, hostile):
 	trunk = bone(self,prefix+"Body",Vector3.UP*.965)
 	head = bone(trunk,prefix+"Head",Vector3(.036,.587,0))
 	bone(trunk,"Gorget",Vector3.ZERO)
-	if guard:
-		bone(trunk,"Scales",Vector3.ZERO)
-	else:
+	if not guard:
 		bone(trunk,"Pilgrim",Vector3.ZERO)
 		bone(trunk,"Coat",Vector3.ZERO)
 		bone(head,"Veil",Vector3.ZERO)
@@ -132,15 +132,15 @@ func animate(dt):
 	stride+=dt*absf(pace)*3.69
 	heel=prior_step!=floori((stride-PI*.5)/PI)
 	var walk=sin(stride)*run
-	var lean=(-.19 if guard else -.23)-.249*run+.036*breath+.023*shift-.031*walk
-	var dip=(.161 if guard else .144)+.018*breath+.022*shift+run*(.019+.052*cos(stride*2.))
+	var lean=(-.26 if guard else -.32)-.249*run+.036*breath+.023*shift-.031*walk
+	var dip=(.184 if guard else .17)+.018*breath+.022*shift+run*(.019+.052*cos(stride*2.))
 	var arm = .51-.61*walk
 	var fore = .91-.19*run
 	var blade = (-.31-.17*run) if style==2 else (-.48-.24*run)
 	var rear = -.44+.62*walk
 	var back = .61
 	var alt = -2.63
-	var step = (1.06+.073*shift)*(1.-run)+1.11*walk
+	var step = (1.17+.073*shift)*(1.-run)+1.11*walk
 	var twist = .144+.078*shift-.22*walk
 	var t = clampf(phase,0,1)
 	var striking=pose=="slash"
@@ -171,7 +171,7 @@ func animate(dt):
 			fore = .72
 			blade = 2.25+t*.66
 			rear = 1.08
-			lean = .15*t
+			lean = .166*sin(t*PI)-.391*smoothstep(.77,1.,t)
 			dip += .08*t
 		"slash":
 			motion.evaluate(technique,t,contact_phase,style)
@@ -225,7 +225,7 @@ func animate(dt):
 			back = .54
 			step = .03
 			dip = .095
-	var stairs = position.x>4.79 and position.x<9.14 and position.y<2.1 and pose!="air"
+	var stairs = position.x>4.79 and position.x<9.14 and position.y>=0. and position.y<2.1 and pose!="air"
 	if stairs:
 		dip+=.025
 		if pose=="idle":
@@ -240,7 +240,13 @@ func animate(dt):
 	flinch=move_toward(flinch,0.,dt*4.6)
 	lean+=flinch*impact_pitch
 	twist-=flinch*.38
+	if not form.is_empty():
+		lean=form[0]
+		twist=form[1]
+		dip=form[2]
+		step=form[3]
 	var blend=1. if dt==0. else 1.-exp(-dt*(48. if striking or pose in ["hurt","fall","deflect"] else 19.))
+	if not form.is_empty():blend=1.
 	torso_state=torso_state.lerp(Vector3(lean,twist,dip),blend)
 	trunk.position.y=.965-torso_state.z
 	dip=torso_state.z
@@ -287,18 +293,24 @@ func animate(dt):
 		elbows[i].basis=elbows[i].basis.slerp(Basis(Vector3.BACK,lower),damp).orthonormalized()
 		swords[i].basis=swords[i].basis.slerp(Basis(Vector3.BACK,(blade if i==0 else alt)-lean-upper-lower),damp).orthonormalized()
 		swords[i].visible = pose!="climb" and (i==0 or (style==1 and not guard))
-	if striking:
+	if not form.is_empty():
+		for i in 2:
+			var j=4+i*5
+			var goal=Vector3(form[j],trunk.position.y+.355+form[j+1],form[j+2])
+			motion.reach(self,i,goal,Basis(Vector3.UP,-form[j+4])*Basis(Vector3.BACK,form[j+3]),1.)
+		swords[0].visible=not disarmed
+	elif striking:
 		motion.solve(self)
 	elif pose in ["idle","deflect","block","wind"]:
 		var mid=Vector3(0,trunk.position.y+.355,0)
 		var left=guard or style==2
-		var wrist=Vector3(.513-.17*walk,-.263+.041*breath+.038*walk,.16)
+		var wrist=Vector3(.594-.17*walk,-.203+.058*breath+.038*walk,.21)
 		var pitch=blade
 		var yaw=.059*shift-.06
 		if pose=="idle":
 			if guard:
-				wrist=Vector3(.407+.061*shift,-.144+.052*breath,.163)
-				pitch=.036+.11*breath-.08*walk
+				wrist=Vector3(.54+.051*shift,-.089+.052*breath,.193)
+				pitch=.146+.11*breath-.08*walk
 				yaw=-.164
 			elif style!=2 and not stairs:
 				wrist=wrist.lerp(Vector3(-.28-.09*walk,-.423,.331),run)
@@ -308,21 +320,30 @@ func animate(dt):
 				wrist=Vector3(.392,-.276+.041*breath,.136)
 				pitch=.081+.096*breath
 		elif pose=="wind":
-			wrist=Vector3(.48-.64*t,.11+.37*t,.16)
-			pitch=1.14+t*1.32
+			var raise=smoothstep(0.,.68,t)
+			var cut_through=smoothstep(.79,1.,t)
+			pitch=lerpf(.18,2.82,raise)-2.79*cut_through
+			wrist=Vector3(.54-.774*raise+.675*cut_through,.09+.511*raise-.653*cut_through,.157)
+			yaw=-.12
 		else:
 			wrist=Vector3(.56,.064+.147*sin(t*PI),.115)
 			pitch=1.036+.32*sin(t*PI)
 			yaw=.12
+			if not guard and style==1:
+				wrist=Vector3(.683,.018+.035*breath,.115)
+				pitch=2.07+.05*breath
+				yaw=.45
 		var rot=Basis(Vector3.UP,-yaw)*Basis(Vector3.BACK,pitch)
 		motion.reach(self,0,mid+wrist,rot,1.)
 		if left:
-			var grip=.46 if guard else .19
+			var grip=.54 if guard else .19
 			motion.reach(self,1,mid+wrist-rot.x*grip,rot,1.)
+		elif pose=="block":
+			motion.reach(self,1,mid+Vector3(.311,.015,-.11),Basis(Vector3.UP,-.29)*Basis(Vector3.BACK,.72),1.)
 		elif pose!="wind":
-			motion.reach(self,1,mid+Vector3(-.397+.37*walk,-.36+.092*breath,-.27),
-				Basis(Vector3.BACK,-2.76+.168*walk),.94)
-	if entry<1.:
+			motion.reach(self,1,mid+Vector3(-.379+.32*walk,-.249+.073*breath,-.253),
+				Basis(Vector3.BACK,-2.66+.168*walk+.093*shift),.94)
+	if entry<1. and form.is_empty():
 		for i in arm_chain.size():
 			var joint=arm_chain[i]
 			joint.basis=entry_rot[i].slerp(joint.basis,smoothstep(0.,1.,entry)).orthonormalized()
@@ -332,7 +353,7 @@ func animate(dt):
 		cloth.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for k in 13:
 			var u=k/12.
-			var furl=(.71*run+(.58*motion.weight if striking else .0))
+			var furl=(.75*run+(.58 if pose in ["counter","brace"] else 0.)+(.58*motion.weight if striking else .0))
 			var tail=Vector3(-u*(.53+.22*furl+.076*sin(j*1.91)),u*(-.523+.426*furl+.089*sin(6.*clock+j*.67-u*4.)),u*.102*(j-1.5))
 			for s in [-1.,1.]:
 				cloth.surface_set_normal(Vector3(0,.85,.45))
@@ -344,7 +365,7 @@ func animate(dt):
 		strip.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for k in 17:
 			var f = k/16.
-			var p = Vector3(-f*(.94-.26*j+.38*run+(.35*motion.weight if striking else 0.)),f*(.155*sin(clock*5-f*7+j)-.41+.29*run-.13*j),.082*sin(clock*4+f*6)*f)
+			var p = Vector3(-f*(.94-.26*j+.38*run+(.35*motion.weight if striking else 0.)),f*(.155*sin(clock*5-f*7+j)-.22+.23*run-.13*j),.082*sin(clock*4+f*6)*f)
 			strip.surface_add_vertex(p)
 			strip.surface_add_vertex(p+Vector3.DOWN*(.098-.045*j)*(1.-.79*f))
 		strip.surface_end()

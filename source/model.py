@@ -32,14 +32,14 @@ edge=mat('Edge','ddfafa',.4,.2,.5)
 brass=mat('Gold','ae834f',.7,.34)
 bronze=mat('Bronze','6a4b34',.68,.45)
 straw=mat('Bamboo','503a2d',.15)
-red=mat('Flame','d0250c',.1,.4,5)
+red=mat('Flame','db3720',.1,.4,2.45)
 orange=mat('Fire','ff9a41',0,.55,4)
 jade=mat('Jade','54dfef',.2,.36,2)
 stone=[mat('Stone'+str(i),c,.17,.39) for i,c in enumerate(('444750','53545a','393f48','4d5159','414548'))]
 roof=mat('Tile','243342',.3,.38)
 wood=mat('Timber','432526',.04)
 plum=mat('Lacquer','3c1919',.25)
-win=mat('Paper','b04e31',.05,.55,1.12)
+win=mat('Paper','ce824e',.05,.55,.82)
 far=mat('Mist','233240')
 verts=[];faces=[];colors=[]
 def geo(v,f,m):
@@ -98,104 +98,10 @@ def cloth(profile,m,n=32,pleat=0):
                 f.append((u,t,t+n,u+n))
     geo(v,f+[tuple(range(n)),tuple(range(len(v)-n,len(v)))],m)
 def band(y,a,b,h,m):cloth([(y-h/2,a,b),(y+h/2,a,b)],m)
-def fighter(enemy):
-    pre='Warden' if enemy else 'Shade'
-    fabric=wine if enemy else robe
-    cloth([(-.1,.15,.19),(.1,.12,.155),(.34,.165,.24),(.45,.129,.226),(.5,.099,.12)],iron if enemy else robe,48,.043)
-    cloth([(-.29,.228,.275,-.04),(-.22,.2,.25,-.03),(-.04,.15,.18),(.08,.12,.16)],fabric,64,.09)
-    for side in (-1,1):
-        for t in range(7):
-            x=(t-3)*.052
-            tube((x*.53,.00,side*.14),(x-.04,-.31+.035*cos(t),side*(.26-.011*(t-3)**2)),.026,iron if enemy else ink,6,.036)
-        for j in range(3):
-            box((-.01,.22+j*.075,side*(.205+j*.012)),(.215,.074,.042),bronze if enemy else ink,-.08)
-            box((.00,.20+j*.075,side*(.228+j*.012)),(.199,.009,.01),brass,-.08)
-        for j in range(4):tube((.104,.19+j*.06,side*.16),(.126,.19+j*.06,side*.171),.011,brass)
-        tube((.146,.37,side*.103),(.139,.104,-side*.064),.035,ash if not enemy else leather,8)
-    for y,a,b,h,c in [(0,.155,.192,.092,leather),(.045,.153,.189,.013,bronze),(-.04,.161,.205,.017,bronze),(.085,.14,.181,.046,scarf if not enemy else ink),(.47,.175,.22,.076,ink),(.52,.149,.173,.065,scarf if not enemy else bronze)]:
-        band(y,a,b,h,c)
-    box((.161,.004,0),(.035,.088,.13),brass)
-    if enemy:
-        for side in (-1,1):
-            z=.146*side
-            tube((-.23,.04,z),(-.23,.5,z),.086,bronze,16)
-            for j in range(6):tube((-.23,.07+j*.067,z),(-.23,.10+j*.067,z),.091,iron,16)
-            tube((-.23,.51,z),(-.23,.54,z),.07,orange,16)
-        for j in range(4):box((.173,.21+j*.045,0),(.017,.019,.13),red)
-    else:
-        tube((-.49,-.25,-.2),(.14,.092,-.21),.043,ink)
-        tube((-.50,-.26,-.2),(-.46,-.236,-.2),.048,brass)
-    finish(pre+'Body',.003)
-    cloth([(-.062,.078,.068,.038),(.024,.112,.103,.019),(.118,.117,.112),(.192,.087,.088),(.216,.023,.026)],bronze if enemy else ash)
-    cloth([(-.055,.09,.088,.03),(.06,.135,.118,.02),(.089,.143,.12,.016)],iron if enemy else ink)
-    for side in (-1,1):
-        tube((.143,.11,.018*side),(.09,.132,.102*side),.011,red if enemy else cream)
-        for j in range(4):
-            tube((.143-j*.007,.07-j*.021,.01*side),(.087,.045-j*.021,.108*side),.006,bronze)
-    if enemy:
-        cloth([(.137,.189,.192),(.17,.141,.154),(.245,.123,.129),(.289,.064,.069)],iron)
-        band(.162,.186,.182,.018,brass)
-        for s in (-1,1):
-            tube((.025,.18,s*.12),(.12,.30,s*.219),.048,brass,12,.029)
-            tube((.12,.30,s*.219),(.19,.49,s*.226),.03,bronze,12,.002)
-            box((-.032,.056,.145*s),(.17,.205,.048),iron,-.23)
-    else:
-        cloth([(.126,.432,.412),(.139,.435,.415),(.248,.198,.193),(.337,.048,.046)],straw,80,.012)
-        for j in range(18):
-            a=.426-j*.022
-            ring(0,.139+(.43-a)*.503,0,a,.0045,leather if j%3==0 else straw)
-        for j in range(42):
-            a=j*tau/42
-            tube((.432*cos(a),.14,.414*sin(a)),(.038*cos(a),.34,.038*sin(a)),.0045,bronze if j%3 else cream,5)
-        ring(0,.133,0,.431,.015,ink)
-        band(.332,.067,.067,.026,ink)
-        for side in (-1,1):
-            tube((-.14,.135,side*.137),(.043,-.084,side*.053),.006,leather)
-            for i in range(9):
-                tube((-.09,.12,side*.09),(-.17-r(0,.15),r(-.24,-.08),side*r(.02,.11)),.024,ink,6,.002)
-        tube((-.327,.149,.24),(-.327,-.039,.24),.006,scarf)
-        tube((-.327,-.039,.24),(-.327,-.149,.24),.012,scarf,8,.029)
-    finish(pre+'Head',.002)
-    for part,length in [('Arm',.325),('Wrist',.32),('Thigh',.445),('Shin',.422)]:
-        arm=part in ('Arm','Wrist')
-        width={'Arm':.091,'Wrist':.071,'Thigh':.114,'Shin':.083}[part]
-        cloth([(length*t,width*a,width*a) for t,a in [(.12,.62),(0,1),(-.21,1.12),(-.58,1.15),(-.79,1.27),(-.91,1),(-1.08,.72)]],fabric if part in ('Arm','Thigh') else ink,32,.076)
-        if part in ('Wrist','Shin','Arm'):
-            for i in range(5):
-                y=-length*(.2+.13*i);w=width*(1.35-.045*i)
-                band(y,w,w,length*.119,iron if i%2 else (bronze if enemy else leather))
-                band(y+.015,w+.003,w+.003,.008,brass if i%2 else ash)
-            if part=='Arm':
-                for j in range(3):
-                    w=(.167 if enemy else .107)-j*.007
-                    cloth([(-.1-j*.042,w,w),(-.036-j*.04,w*.88,w*.9),(.038-j*.036,.086,.082)],bronze if enemy else iron)
-                    band(-.095-j*.042,w+.002,w+.002,.009,brass)
-        if part=='Wrist':
-            cloth([(-.40,.041,.046),(-.366,.069,.059),(-.316,.065,.06),(-.268,.051,.05)],leather)
-            for j in range(4):band(-.37+j*.019,.069,.061,.005,ink)
-        if part=='Shin':
-            finish(pre+part,.002)
-            part='Boot'
-            cloth([(-.51,.159,.081,.059),(-.451,.166,.08,.06),(-.403,.128,.067,.023),(-.321,.071,.069)],ink)
-            box((.056,-.502,0),(.295,.035,.142),leather)
-            for j in range(3):box((.137-j*.032,-.439+j*.012,0),(.022,.027,.144),bronze if enemy else ash,-.27)
-            for i,(x,z,y) in enumerate(verts):verts[i]=(x,z,y+.422)
-        finish(pre+part,.002)
-fighter(False);fighter(True)
-# Crest for the commander and a segmented neck guard
-for j in range(17):
-    t=j/17
-    a=(-.05-t*.49,.25+.31*sin(t*2.72)-t*t*.17,0)
-    u=(j+1)/17
-    b=(-.05-u*.49,.25+.31*sin(u*2.72)-u*u*.17,0)
-    tube(a,b,.075*(1-t*.83),scarf,9,.075*(1-u*.83))
-tube((-.05,.226,0),(-.086,.351,0),.077,brass)
-for side in [-1,1]:
-    for j in range(4):
-        tube((-.04,-.02*j,side*.119),(-.265,-.069*j,side*.108),.033,brass if j==0 else bronze,7,.012)
-finish('Crest')
+with open(os.path.join(os.path.dirname(__file__),'warriors.py'),encoding='utf8') as warriors:
+    exec(compile(warriors.read(),'warriors.py','exec'))
 # Blade origins at palm, tip along local X
-for name,L,W in [('Fang',1.19,.087),('Hook',.76,.106),('Cleaver',1.4,.189),('Axe',1.23,.158)]:
+for name,L,W in [('Fang',1.19,.087),('Cleaver',1.4,.189),('Axe',1.23,.158)]:
     tube((-.29,0,0),(.145,0,0),.033,ink,12)
     for j in range(12):tube((-.28+j*.033,0,0),(-.27+j*.033,0,0),.035,scarf if j%3 else brass)
     tube((-.33,0,0),(-.279,0,0),.047,brass)

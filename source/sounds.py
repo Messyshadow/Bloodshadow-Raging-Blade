@@ -111,3 +111,25 @@ for start,note in [(0,147),(3.57,220.5),(4.03,196),(7.5,130.67),(11,98),(13.92,2
     for dt,gain in [(0,.49),(.152,.095),(.381,.059),(.69,.032)]:
         music[(np.arange(u.size)+round((start+dt)*SR))%len(t)]+=gain*pluck
 export("hall",music,.74,loop=True)
+
+# Guard slide, rotating polearm and a two-stage landing on wet stone.
+rng=np.random.default_rng(6312)
+t=time(.41)
+scrape=.57*noise(t,143,1160)+.21*noise(t,2100,5900)
+wet=scrape*np.exp(-((t-.13)/.081)**2)*(.83+.17*sine(19,t))
+for _ in range(56):
+    u=time(.041)
+    drop=chirp(u,rng.uniform(940,3670),-565,.005)*fall(u,.007)
+    i=int(SR*rng.uniform(.051,.324))
+    wet[i:i+u.size]+=drop*rng.uniform(.031,.16)
+export("skid",wet,.54,.054)
+t=time(1.41)
+spin=np.zeros_like(t)
+for peak,power in [(.047,1),(.453,.64),(.876,.48),(1.219,.39)]:
+    spin+=power*noise(t,236,1930)*np.exp(-((t-peak)/.061)**2)
+spin+=steel(t,768,.189)*.51
+export("disarm",spin,.62,.13)
+t=time(.83)
+clank=steel(t,461,.137)*.62+steel(t,1283,.069)*.52+noise(t,406,3650)*fall(t,.019)
+clank+=delay(clank,.112)*.47+delay(clank,.179)*.16
+export("iron_drop",clank+chirp(t,69,126,.022)*fall(t,.063)*.9,.85,.129)

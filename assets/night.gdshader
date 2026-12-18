@@ -9,13 +9,13 @@ float noise(vec2 p) {
 }
 void sky(){
 	vec2 uv=EYEDIR.xy/max(.01,-EYEDIR.z);
-	vec2 p=uv*vec2(5.,20.);
+	vec2 p=uv*vec2(13.,22.);
 	float cloud=.55*noise(p)+.29*noise(p*2.2)+.14*noise(p*6.)+.055*noise(p*16.);
-	float d=length(uv-vec2(.078,.167));
+	float d=length(uv-vec2(.022,.161));
 	vec3 light=vec3(.32,.45,.64);
 	vec3 col=mix(vec3(.014,.019,.025),vec3(.154,.23,.34),smoothstep(.315,-.08,uv.y+.17*(cloud-.5)));
 	col+=light*(.64*exp(-12.*d)+.071*exp(-2.*d));
-	col+=vec3(1.35,1.59,1.88)*(1.-smoothstep(.045,.0458,d))*(.98-.53*noise(uv*106.)+.25*noise(uv*39.));
+	col+=vec3(1.35,1.59,1.88)*(1.-smoothstep(.036,.0369,d))*(.87-.77*noise(uv*138.)+.57*noise(uv*69.)+.22*noise(uv*349.));
 	col*=clamp(1.48-1.43*cloud,.31,1.);
 	for(int i=0;i<4;i++){
 		float z=float(i);

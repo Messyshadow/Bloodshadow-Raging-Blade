@@ -74,6 +74,57 @@ func bar(x,y,w,h,f,col):
 func diamond(x,y,r,c):
 	draw_colored_polygon([Vector2(x,y-r),Vector2(x+r,y),Vector2(x,y+r),Vector2(x-r,y)],c)
 
+func map_point(x,y):
+	return Vector2(1322.+(x+7.)*5.89,83.-y*8.3)
+
+func minimap(g):
+	var rooms=[[-7,0,5,0],[5,0,9,2],[9,2,18.47,2],[18.47,2,19.35,5.4],[19.35,5.4,33.4,5.4]]
+	if g.secret_seen:rooms.append_array([[2.9,0,2.9,-5.35],[2.9,-5.35,10.7,-5.35],[10.7,-5.35,10.7,2]])
+	for r in rooms:
+		var a=map_point(r[0],r[1])
+		var b=map_point(r[2],r[3])
+		var d=Vector2(0.,9.) if absf(b.x-a.x)>10. else Vector2(4.,0.)
+		var v=PackedVector2Array([a-d,b-d,b+d,a+d,a-d])
+		draw_colored_polygon(v,Color(.019,.02,.029,.69))
+		var reached=g.explored>=r[0] or r[1]<0.
+		if reached:draw_colored_polygon(v,Color(.66,.62,.51,.31))
+		draw_polyline(v,Color(GOLD,.91 if reached else .42),1.4,true)
+	var p=map_point(g.hero.position.x,g.hero.position.y)
+	draw_circle(p,8.,Color(1.,.63,.24,.28))
+	draw_circle(p,4.7,GOLD)
+	draw_circle(p,3.1,CREAM)
+
+func slots(g):
+	for i in 2:
+		var x=78+i*81
+		var y=795
+		diamond(x,y,43,GOLD)
+		diamond(x,y,41,Color("151419"))
+		var c=Color("d38645") if i==0 else Color("80b7ac")
+		if g.supplies[i]==0:c=Color("4e504e")
+		for j in 2:
+			var p=Vector2(x,y+7-16*j)
+			var r=13-4*j
+			draw_circle(p,r,Color("413431"))
+			draw_circle(p,r-1,c.darkened(.29))
+			draw_circle(p+Vector2(-2,-2),r*.67,c)
+			draw_circle(p+Vector2(-4,-4),r*.24,CREAM)
+		draw_rect(Rect2(x-4,y-23,8,7),GOLD)
+		draw_line(Vector2(x-9,y-3),Vector2(x+10,y-3),FIRE,3,true)
+		txt(str(g.supplies[i]),x+16,y+24,17,CREAM,true,sans)
+		txt((["LT","RT"] if g.pad else ["3","4"])[i],x,y+59,16,GOLD,true,sans)
+
+func crest():
+	var p=Vector2(79,74)
+	draw_circle(p,47,Color(.025,.027,.035,.93))
+	for j in 4:
+		draw_arc(p,44+j*1.8,j*1.41,3.21+j*1.41,34,Color(GOLD,.88-j*.18),1.5,true)
+	# Brush strokes in the shape of a traveller beneath his hat.
+	draw_colored_polygon([p+Vector2(-31,-3),p+Vector2(-4,-22),p+Vector2(31,-6),p+Vector2(4,-7)],CREAM)
+	draw_line(p+Vector2(-25,1),p+Vector2(22,-4),GOLD,2,true)
+	draw_colored_polygon([p+Vector2(-10,4),p+Vector2(12,-1),p+Vector2(4,9),p+Vector2(24,24),p+Vector2(-23,19),p+Vector2(-5,11)],CREAM)
+	draw_line(p+Vector2(8,7),p+Vector2(-29,13),FIRE,4,true)
+
 func _draw():
 	if not game or not game.foe:return
 	var g=game
@@ -102,18 +153,14 @@ func _draw():
 	draw_set_transform(Vector2(1600,900),PI)
 	draw_texture_rect(shade,Rect2(0,0,1600,152),false)
 	draw_set_transform(Vector2.ZERO)
-	diamond(79,77,44,GOLD)
-	diamond(79,77,41,DARK)
-	diamond(79,77,35,Color("86241c"))
-	txt("刹",79,92,44,CREAM,true)
-	txt("影 刹",135,56,31)
-	txt(g.WEAPONS[g.hero.style],252,54,21,GOLD,false,sans)
-	bar(136,71,329,15,g.hp/100.,FIRE)
-	bar(132,96,247,6,g.energy/100.,Color("66cfcb"))
-	txt("烬 雨 关",1456,59,33,CREAM,true)
-	for i in 3:diamond(1425+i*32,85,7,GOLD if i<=g.wave else Color(.45,.45,.46,.63))
-	txt(["雾港栈桥","炉前石阶","天井悬台"][g.wave],1456,123,18,GOLD,true,sans)
-	if g.active and g.distance()<5.9 and e.hp>0 and not g.climbing and (g.wave!=2 or g.upper):
+	crest()
+	txt("影 刹",136,45,26)
+	txt(g.WEAPONS[g.hero.style],226,44,18,GOLD,false,sans)
+	bar(133,59,329,12,g.hp/100.,Color("b13623"))
+	bar(132,83,247,9,g.energy/100.,Color("439385"))
+	minimap(g)
+	slots(g)
+	if g.active and not g.below and g.mode not in ["counter","brace"] and g.distance()<5.9 and e.hp>0 and not g.climbing and (g.wave!=2 or g.upper):
 		var p=screen(e.body.position+Vector3.UP*(2.29*e.body.scale.x))
 		p.x=clampf(p.x,160,1440)
 		p.y=maxf(p.y,166)
@@ -141,24 +188,31 @@ func _draw():
 		txt("%02d" % g.chain,104,384,62,GOLD,true)
 		txt("连 斩",103,421,25,CREAM,true)
 	for d in digits:txt(d.value,d.at.x,d.at.y,36,Color(CREAM,minf(d.t*4,1)),true)
-	if hold>0:txt(hint,800,158,53,Color(hue,minf(1,hold*3)),true)
+	if hold>0:txt(hint,800,142,39,Color(hue,minf(1,hold*3)),true)
 	if not g.active:
 		txt("血 影 狂 刀",700,89,55,CREAM,true)
 		txt("烬  雨  关    ·    试  刀",700,127,21,GOLD,true)
 		txt("左摇杆移动，向右迎战" if pad else "按  D  向右迎战",800,743,31,CREAM,true)
+	elif g.below:
+		txt("暗 渠   ·   井口向上返回" if pad else "暗 渠   ·   井口按 W 返回",800,808,24,GOLD,true)
+	elif g.hatch()!=0 and g.distance()>3.:
+		txt("向下进入密道" if pad else "按 S 进入密道",800,773,26,GOLD,true)
 	elif g.wave==2 and not g.upper:
 		txt(("左摇杆向上" if pad else "按住 W") + "  攀上木梯",800,759,28,GOLD,true)
 	elif g.wave==1 and g.hero.position.x<8:
 		txt("向右登上石阶",800,755,26,GOLD,true)
 	var keys="X 轻击    Y 重击    LB 格挡    RB 闪避    A 跳跃    十字键左右 换武    B 处决" if pad else "左键 轻击    F 重击    右键 格挡    Shift 闪避    空格 跳跃    滚轮 换武    F 处决"
 	if not g.active or g.paused:txt(keys,800,861,21,CREAM,true,sans)
-	if not g.active or g.wave==0 or g.paused:
+	if not g.active:
 		txt("蓝光 · 弹反",672,820,24,g.BLUE,true)
 		txt("红光 · 闪避",928,820,24,Color("ff7663"),true)
 		diamond(800,811,5,GOLD)
-	txt("Start 暂停" if pad else "Esc 暂停",1432,859,17,GOLD,false,sans)
+	if not g.active:txt("Start 暂停" if pad else "Esc 暂停",1432,859,17,GOLD,false,sans)
 	if g.paused or g.ended!="":
 		draw_rect(all,Color(.005,.011,.023,.77))
+		if g.paused:
+			txt(keys,800,721,22,CREAM,true,sans)
+			txt("LT 回春丹   RT 归元丹" if pad else "3 回春丹   4 归元丹",800,772,21,GOLD,true,sans)
 		var title="暂  停" if g.paused else ("关  门  已  破" if g.ended=="胜" else "折  戟")
 		txt(title,800,336,72,CREAM,true)
 		txt("弹反  %d      鬼步  %d      处决  %d" % [g.parries,g.evades,g.executions],800,424,29,GOLD,true)

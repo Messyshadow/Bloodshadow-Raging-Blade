@@ -10,6 +10,7 @@ var native = false
 var lens
 var weather
 var flicker = 0.
+var stash
 var brush = SystemFont.new()
 
 func prop(key, x, y, z, size=1.):
@@ -109,16 +110,18 @@ func setup():
 	wear.noise.fractal_octaves=6
 	var aged={}
 	for key in meshes:
-		if key not in ["Quay","Stairs","Rail","Ladder","House","Gate","Kiln","Wheel","Crate","Lantern","Parapet","Shrine","Maple","Crag","Skywalk","Pennant"]: continue
+		var costume=key.begins_with("Shade") or key.begins_with("Warden") or key in ["Glaive","Coat","Gorget","Pilgrim","Crest","Veil"]
 		var mesh=meshes[key]
 		for j in mesh.get_surface_count():
 			var mat=mesh.surface_get_material(j)
 			if mat.emission_enabled:
+				if costume or key in ["Fang","Hook","Cleaver"]:continue
 				if not aged.has(mat):
-					mat.emission_energy_multiplier*=.34 if key=="Kiln" else .49
+					mat.emission_energy_multiplier*=.34 if key=="Kiln" else .398
 					aged[mat]=mat
 				continue
-			if not aged.has(mat):
+			var id=str(mat.get_instance_id(),"/",costume,"/",key=="Quay","/",key in ["Keep","Pagoda","Spires","Crag"])
+			if not aged.has(id):
 				var shader=ShaderMaterial.new()
 				shader.shader=preload("res://assets/aged.gdshader")
 				shader.set_shader_parameter("tint",mat.albedo_color)
@@ -126,8 +129,11 @@ func setup():
 				shader.set_shader_parameter("metal",mat.metallic)
 				shader.set_shader_parameter("polish",mat.roughness)
 				shader.set_shader_parameter("backdrop",key not in ["Quay","Stairs","Crate","Ladder"])
-				aged[mat]=shader
-			mesh.surface_set_material(j,aged[mat])
+				shader.set_shader_parameter("distant",key in ["Keep","Pagoda","Spires","Crag"])
+				shader.set_shader_parameter("paving",key=="Quay")
+				shader.set_shader_parameter("costume",costume)
+				aged[id]=shader
+			mesh.surface_set_material(j,aged[id])
 	var env=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
@@ -136,11 +142,11 @@ func setup():
 	env.sky.sky_material=sky_mat
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("9eb1ce")
-	env.ambient_light_energy=.31
+	env.ambient_light_energy= .465
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure=.91
 	env.glow_enabled=true
-	env.glow_intensity=.37
+	env.glow_intensity= .26
 	env.glow_bloom=.07
 	env.fog_enabled=true
 	env.fog_mode=Environment.FOG_MODE_DEPTH
@@ -149,11 +155,11 @@ func setup():
 	env.fog_depth_end=61.
 	env.fog_density=.87
 	env.fog_depth_curve=.92
-	env.fog_light_color=Color("546784")
-	env.fog_light_energy=.48
+	env.fog_light_color=Color("788da7")
+	env.fog_light_energy=.58
 	env.ssao_enabled=true
 	env.ssr_enabled=true
-	env.ssr_max_steps=48
+	env.ssr_max_steps=64
 	var world=WorldEnvironment.new()
 	world.environment=env
 	world.camera_attributes=CameraAttributesPractical.new()
@@ -161,13 +167,13 @@ func setup():
 	world.camera_attributes.dof_blur_far_enabled=true
 	world.camera_attributes.dof_blur_far_distance=12.
 	world.camera_attributes.dof_blur_far_transition=10.
-	world.camera_attributes.dof_blur_amount=.021
+	world.camera_attributes.dof_blur_amount= .009
 	add_child(world)
 	for j in 2:
 		var sun=DirectionalLight3D.new()
 		sun.rotation_degrees=[Vector3(-46,147,0),Vector3(-37,-36,0)][j]
-		sun.light_color=[Color("d1e9f7"),Color("d9d3bd")][j]
-		sun.light_energy=[1.73,.39][j]
+		sun.light_color=[Color("d1e9f7"),Color("eedace")][j]
+		sun.light_energy=[1.96,.68][j]
 		sun.shadow_enabled=j==0
 		sun.directional_shadow_max_distance=28
 		add_child(sun)
@@ -180,24 +186,37 @@ func setup():
 	for i in range(-2,5):
 		var x=i*12.+5.35
 		var h=clampf((x-6.)*.22,0.,5.)
-		var top=h+3.7+cos(i*3.)*1.48
+		var top=h+3.36+cos(i*3.)*1.26
 		prop("Crag",x,top,-18.,1.37).rotation.y=i*.49
 		prop("Crag",x+1.3,top+.84,-24.,1.44)
-		prop("Pagoda",x+1.33,top,-24.,.64 if i%2==0 else .8).rotation.y=.26
+		for ridge in 4:
+			var toe=Vector3(x-2.87+ridge*1.76,top-1.86-.98*sin(ridge*4.12+i),-14.1)
+			var rock=prop("Crag",toe.x,toe.y,toe.z,.41)
+			rock.scale.y=.91
+			rock.rotation.y=ridge*1.57
+			prop("Maple",toe.x,toe.y-.17,toe.z,.22+.096*sin(ridge))
+			if ridge%2==0:prop("Keep",toe.x+.284,toe.y-.09,toe.z,.32)
+		prop("Keep",x+.82,top+.8,-24.,1.25).rotation.y=.26
+		prop("Pagoda",x+2.9,top+.4,-24.5,.47).rotation.y=.18
+		prop("Keep",x-.16,top+.12,-18.1,.89).rotation.y=.12
 		for q in [-1.,1.]:
-			prop("House",x+2.34*q,top-.99,-18.4,.487).rotation.y=q*.23
-			prop("Maple",x+2.18*q,top-.84,-17.07,.43)
+			prop("Keep",x+2.34*q,top-.51,-18.4,.59).rotation.y=q*.23
+			prop("Maple",x+2.18*q,top-.41,-17.07,.41)
 			prop("Pennant",x+.82*q,top-.35,-12.96,1.22+.21*q)
 			ravine(Vector3(x+q*3.,top-1.05,-13.57),wear,1.38 if q<0 else 1.07)
 		var bridge=prop("Skywalk",x+6.,h+2.55,-17.9,1.11)
 		bridge.rotation.z=-.182*cos(3.*i)
 		steam(Vector3(x+3.,h+.51,-9.))
-	for row in [Vector2(-8.42,0.),Vector2(8.52,1.74),Vector2(19.2,5.4),Vector2(34.35,5.4)]:
-		prop("Crag",row.x,row.y-.31,-4.61,.99)
-		prop("House",row.x,row.y-.37,-3.64,1.085)
+	for row in [Vector2(-9.13,0.),Vector2(8.52,1.74),Vector2(19.2,5.4),Vector2(34.35,5.4)]:
+		prop("Crag",row.x,row.y-.31,-7.41,.99)
+		for level in 2:
+			var wall=prop("Quay",row.x,row.y-.35-level*1.62,-4.16)
+			wall.scale=Vector3(1.611,1.15,.757)
+		prop("House",row.x,row.y-.49,-3.64,1.01)
 		for delta in [-2.64,-1.58,1.58,2.64]:
 			lantern(row.x+delta,row.y+3.11,-1.77,.65)
-		prop("Chain",row.x+3.35,row.y+3.31,-1.85)
+		prop("Chain",row.x+3.43,row.y+2.45,-1.71,1.23)
+		prop("Chain",row.x-3.43,row.y+2.28,-1.68,1.29)
 		prop("Pennant",row.x+3.,row.y+4.48,-1.97,.71)
 		prop("Reeds",row.x+2.86,row.y,1.38,1.02)
 	for x in [-13.,-7.6,7.,16.8,24.,35.,44.]:
@@ -205,12 +224,12 @@ func setup():
 		prop("House",x,y-5.73,-12.5,1.16).rotation.y=.24*sin(x)
 		prop("House",x,y-10.47,-12.5,1.16)
 		steam(Vector3(x-.67,y-1.,-6.25))
-	for row in [Vector3(-9.88,0,1.27),Vector3(7.41,0,1.3),Vector3(18.4,2,1.1),Vector3(33.7,5.4,1.48)]:
+	for row in [Vector3(-9.16,0,1.46),Vector3(7.41,0,1.3),Vector3(18.4,2,1.1),Vector3(33.7,5.4,1.48)]:
 		var tree=prop("Maple",row.x,row.y-.79,-4.4,row.z)
 		tree.rotation.y=PI if row.z<1 else 0.
 		tree.rotation.z=.128 if row.z<1 else -.084
 		particles(Vector3(row.x-1.,row.y+4.77,-1.4),86,6.,Vector3(3,.32,1.37),Vector3(.91,-1.21,.08),16.,Color(.44,.034,.013,.91),Vector2(.061,.024))
-		mist_nodes.append(particles(Vector3(row.x,row.y+.26,-3.8),16,4.,Vector3(2.95,.38,1.26),Vector3(.66,.18,.01),11.,Color(.48,.58,.62,.094),Vector2(8.65,2.15)))
+		mist_nodes.append(particles(Vector3(row.x,row.y+.26,-3.8),16,4.,Vector3(2.95,.38,1.26),Vector3(.66,.18,.01),11.,Color(.54,.62,.71,.168),Vector2(8.65,2.15)))
 		fog_texture(mist_nodes.back())
 	for row in [Vector2(8.34,2),Vector2(32.8,5.4)]:
 		var gate=prop("Gate",row.x,row.y,-5.89,1.12)
@@ -222,6 +241,7 @@ func setup():
 		glow(Vector3(row.x,row.y+.94,-1.2),Color("ff7731"),1.34,2.18)
 		prop("Reeds",row.x+.38,row.y,-1.37,.83)
 		prop("Reeds",row.x-.6,row.y,1.92,.66)
+		prop("Ivy",row.x+.62,row.y-.068,-1.83,.97)
 	for row in [Vector2(6.1,.12),Vector2(18.,2.15),Vector2(33.,5.83)]:
 		cogs.append(prop("Wheel",row.x,row.y-1.27,-3.87,.83))
 		steam(Vector3(row.x,row.y-.59,-3.03))
@@ -235,6 +255,25 @@ func setup():
 	for i in 4:
 		prop("Quay",21+i*4,5.4,0)
 		prop("Parapet",21+i*4,5.4,-1.8)
+	for i in range(10):
+		var x=[-5.,-1.,3.,11.,15.,19.,21.,25.,29.,33.][i]
+		var y=0. if i<3 else 2. if i<6 else 5.4
+		prop("Ivy",x,y-.04,2.037)
+		if i not in [1,2,3,4]:prop("Vault",x,y-5.35,1.37)
+		lantern(x-1.07,y-3.31,1.73,.56)
+	for x in [2.9,10.7]:
+		prop("Hatch",x,0 if x<5 else 2,0.)
+		prop("Ladder",x,-5.35,-.86)
+		if x>5:prop("Ladder",x,-1.79,-.86)
+	for i in range(4):
+		var x=.9+4.*i
+		prop("Quay",x,-5.35,0)
+		prop("Vault",x,-5.35,-1.7)
+		lantern(x+1.1,-3.16,-1.45,.91)
+		prop("Chain",x-1.23,-3.31,-1.14,1.1)
+		glow(Vector3(x,-4.14,.9),Color("ff9438"),1.47,3.77)
+	stash=prop("Shrine",6.8,-5.35,-.57,.8)
+	glow(Vector3(6.8,-4.22,0),Color("77dcff"),2.6,2.14)
 	prop("Ladder",18.47,2,-.43)
 	glow(Vector3(18.4,4,.25),Color("ffa753"),2.,3.5)
 	for at in [Vector2(-5.6,0),Vector2(3.88,0),Vector2(10.06,2),Vector2(16.82,2),Vector2(21,5.4),Vector2(30.63,5.4)]:
@@ -242,7 +281,7 @@ func setup():
 	for at in [Vector2(-6,0),Vector2(6,.4),Vector2(15,2),Vector2(24,5.4),Vector2(32,5.4)]:
 		particles(Vector3(at.x,at.y-.72,1.88),19,3.,Vector3(1.9,.3,.79),Vector3(.7,2.,0.),25.,Color(1.19,.26,.05,.73),Vector2(.011,.018))
 		glow(Vector3(at.x,at.y+.15,1.79),Color("fe4922"),.64,3.47)
-	weather=particles(Vector3(-4,6,0),2350,1.,Vector3(13,1,7),Vector3(-2,-16,0),3.,Color(.62,.79,.85,.23),Vector2(.007,.167))
+	weather=particles(Vector3(-4,6,0),1670,1.,Vector3(13,1,7),Vector3(-2,-16,0),3.,Color(.62,.79,.85,.23),Vector2(.004,.112))
 	reset()
 
 func reset():
@@ -277,6 +316,7 @@ func break_at(pos,dir,reach):
 
 func advance(dt,hero):
 	flicker+=dt
+	weather.visible=hero.y>-2.
 	weather.position=hero+Vector3.UP*6
 	for j in cogs.size():
 		cogs[j].rotation.z+=dt*(.28 if j%2 else -.132)
@@ -320,7 +360,7 @@ func fog_texture(jet):
 func set_focus(amount):
 	lens.dof_blur_far_distance=lerpf(12.,4.8,amount)
 	lens.dof_blur_far_transition=lerpf(10.,5.,amount)
-	lens.dof_blur_amount=lerpf(.021,.074,amount)
+	lens.dof_blur_amount=lerpf(.009,.074,amount)
 
 func ravine(at,wear,width):
 	var cascade=MeshInstance3D.new()

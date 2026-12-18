@@ -42,6 +42,12 @@ var timer=0.
 var freeze=0.
 var slow=0.
 var shake=0.
+var shake_time=0.
+var counter=preload("res://scripts/counter.gd").new()
+var below=false
+var explored=0.
+var secret_seen=false
+var supplies=[1,1]
 
 var vz=0.
 var vx=0.
@@ -117,6 +123,8 @@ func _ready():
 	bind("leap",[KEY_SPACE],[JOY_BUTTON_A])
 	bind("switch",[KEY_1,KEY_Q],[JOY_BUTTON_DPAD_LEFT],MOUSE_BUTTON_WHEEL_UP)
 	bind("previous",[KEY_2],[JOY_BUTTON_DPAD_RIGHT],MOUSE_BUTTON_WHEEL_DOWN)
+	bind("heal",[KEY_3],[],0,JOY_AXIS_TRIGGER_LEFT)
+	bind("tonic",[KEY_4],[],0,JOY_AXIS_TRIGGER_RIGHT)
 	bind("reset_demo",[KEY_R],[JOY_BUTTON_BACK])
 	bind("menu",[KEY_ESCAPE],[JOY_BUTTON_START])
 	add_child(stage)
@@ -131,7 +139,7 @@ func _ready():
 		add_child(unit)
 		unit.assemble(stage.meshes,true)
 		if i==2:unit.bone(unit.head,"Crest",Vector3.ZERO)
-		unit.scale=Vector3.ONE*[1.,1.065,1.16][i]
+		unit.scale=Vector3.ONE*[1.23,1.27,1.32][i]
 		enemies.append({"body":unit,"start":[Vector3(.72,0,0),Vector3(14.36,2,0),Vector3(26.1,5.4,0)][i],
 			"max":[116,151,226][i]})
 	signal_lamp=stage.glow(Vector3.ZERO,BLUE,0,3.)
@@ -141,7 +149,7 @@ func _ready():
 	add_child(layer)
 	layer.add_child(ui)
 	ui.game=self
-	for sound in ["hall","rain","clang","shift","guard","red","blue","end","step","heavy","evade","hit","hit_b","slam","wood","slice","step_b","step_c","step_d","land","draw","flick"]:
+	for sound in ["hall","rain","clang","shift","guard","red","blue","end","step","heavy","evade","hit","hit_b","slam","wood","slice","step_b","step_c","step_d","land","draw","flick","iron_drop","disarm","skid"]:
 		volumes[sound]=load("res://assets/"+sound+".wav")
 	play("hall",-17,true)
 	play("rain",-23,true)
@@ -163,6 +171,13 @@ func play(key,volume=-6.,loop=false):
 	a.play()
 
 func restart():
+	counter.reset(self)
+	stage.stash.show()
+	explored=-3.5
+	secret_seen=false
+	below=false
+	supplies=[1,1]
+	shake_time=0.
 	stage.reset()
 	fx.clear()
 	hp=100
@@ -181,11 +196,12 @@ func restart():
 	guarding=false
 	hero.position=Vector3(-3.5,0,0)
 	hero.facing=1.
-	hero.equip(0)
+	hero.equip(1)
 	hero.pose="idle"
 	hero.pace=0
 	hero.rotation.z=0
 	hero.hurt_light=0
+	hero.flinch=0
 	hero.animate(0)
 	foe=enemies[0]
 	for e in enemies:
@@ -233,7 +249,7 @@ func _input(event):
 		var full=DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	if event is InputEventMouseMotion:return
-	for action in ["evade","guard","light","heavy","finish","leap","switch","previous","menu","reset_demo"]:
+	for action in ["heal","tonic","evade","guard","light","heavy","finish","leap","switch","previous","menu","reset_demo"]:
 		if event.is_action_pressed(action):
 			events[action]=.15
 
@@ -253,6 +269,7 @@ func _physics_process(real):
 		events.clear()
 		return
 	ui.tick(real)
+	shake_time=maxf(0.,shake_time-real)
 	if freeze>0:
 		freeze-=real
 		fx.advance(real*.33)
@@ -269,17 +286,21 @@ func _physics_process(real):
 	signal_lamp.light_energy=0.
 	if mode=="cinema":
 		cinema(dt)
+	elif mode in ["counter","brace"]:
+		counter.advance(self,dt)
 	else:
 		play_hero(dt)
-		if mode!="cinema":
+		if mode!="cinema" and not below:
 			play_enemy(dt)
+	explored=maxf(explored,hero.position.x)
 	hero.animate(dt)
 	if mode=="slash":sample_attack()
 	if hero.heel and hero.pose in ["idle","climb"] and absf(hero.pace)>1.:
 		foot_index=(foot_index+1)%4
 		play(["step","step_b","step_c","step_d"][foot_index],-22.4)
 	foe.body.animate(dt)
-	if mode=="cinema":cinematic_trail()
+	if mode=="counter":counter.trail(self)
+	elif mode=="cinema":cinematic_trail()
 	elif foe.state=="strike" and foe.body.phase<.655:
 		var sword=foe.body.swords[0]
 		var p=sword.global_position
@@ -288,6 +309,7 @@ func _physics_process(real):
 	update_camera(dt)
 
 func ground(x):
+	if below:return -5.35
 	return 5.4 if upper else clampf((x-5.)*.5,0.,2.)
 
 func distance():
@@ -300,10 +322,13 @@ func ready_kill():
 	return foe.hp>0 and foe.hp<=foe.max*.245 and foe.state!="fall"
 
 func close_kill():
-	return ready_kill() and distance()<=2.29 and absf(hero.position.y-foe.body.position.y)<1.1
+	return not below and ready_kill() and distance()<=2.29 and absf(hero.position.y-foe.body.position.y)<1.1
 
 func move_x(change,through=false):
 	var p=hero.position
+	if below:
+		hero.position.x=clampf(p.x+change,2.17,11.43)
+		return
 	var goal=clampf(p.x+change,19.31 if upper else -6.55,33.2 if upper else 18.6)
 	if wave==0:goal=minf(goal,4.69)
 	if not through and foe.hp>0 and absf(p.y-foe.body.position.y)<1.23 and distance()<1.45:
@@ -316,6 +341,40 @@ func action(state,span):
 	duration=span
 	remaining=span
 	hero.phase=0
+
+func hatch():
+	if wave!=1 or climbing:return 0.
+	for x in [2.9,10.7]:
+		if absf(hero.position.x-x)<.67:return x
+	return 0.
+
+func supplies_and_passage(dy):
+	if take("heal") and supplies[0]>0 and hp<100:
+		supplies[0]-=1
+		hp=mini(100,hp+42)
+		play("shift",-8)
+		ui.announce("回 春",GOLD)
+	if take("tonic") and supplies[1]>0 and energy<100:
+		supplies[1]-=1
+		energy=100
+		play("shift",-8)
+		ui.announce("归 元",JADE)
+	var x=hatch()
+	if x!=0 and absf(hero.position.y-ground(x))<.06 and ((below and dy>.6) or (not below and dy<-.6 and distance()>3.)):
+		below=not below
+		secret_seen=true
+		hero.position=Vector3(x,ground(x),0.)
+		cam_base=hero.position+Vector3(0,2.44,10.13)
+		vz=0.
+		vx=0.
+		play("land",-13)
+	if below and stage.stash.visible and absf(hero.position.x-6.8)<.72:
+		stage.stash.hide()
+		supplies[0]+=1
+		supplies[1]+=1
+		fx.burst(hero.position+Vector3.UP,JADE,19)
+		play("shift",-6)
+		ui.announce("拾得丹药",JADE)
 
 func play_hero(dt):
 	guard_age+=dt
@@ -333,6 +392,7 @@ func play_hero(dt):
 	var dy=Input.get_axis("descend","ascend")
 	if not active and (absf(dx)>.1 or not events.is_empty() or absf(dy)>.1):
 		active=true
+	if mode=="idle" and not climbing:supplies_and_passage(dy)
 	if not climbing and wave==2 and mode=="idle" and ((not upper and hero.position.x>17.77 and dy>.3) or (upper and hero.position.x<19.85 and dy<-.3 and distance()>3)):
 		climbing=true
 		hero.position.x=18.47
@@ -646,6 +706,11 @@ func resolve_attack():
 		parries+=1
 		energy=minf(100,energy+32)
 		play("clang",-1)
+		if kind=="blue" and hero.style==1 and hero.position.y<=ground(hero.position.x)+.06 and not ready_kill():
+			stagger(1.63)
+			counter.start(self,true)
+			ui.announce("弹 反",BLUE)
+			return
 		impact(at+Vector3(direction()*.59,.16,0),BLUE,.123,.145)
 		slow=.24
 		ui.announce("弹 反",BLUE)
@@ -655,10 +720,10 @@ func resolve_attack():
 			foe.armor-=49
 		return
 	if guarding and kind!="red":
-		energy-=45 if kind=="blue" else 19
+		energy-=30 if kind=="blue" else 25
 		play("guard",-4)
-		impact(at,GOLD,.046,.048)
 		if energy>0:
+			counter.start(self,false)
 			ui.announce("格 挡",GOLD)
 			return
 		energy=0
@@ -797,22 +862,36 @@ func update_camera(dt):
 	var y=hero.position.y
 	var interest=clampf((foe.body.position.x-x)*.4,-1.71,1.71)
 	if climbing:interest=.42
+	if below:interest=0.
 	var target=Vector3(x+interest,y+2.44-maxf(0.,y-ground(x))*.48,10.13)
 	if climbing:target.y=y+2.06
+	elif below:target.y=y+1.86
 	cam_base=cam_base.lerp(target,1.-exp(-dt*8.6))
 	var focus=cam_base-Vector3(0,.52,10.13)
 	var pos=cam_base
 	var blend=0.
 	var roll=0.
+	if active and not below and mode!="cinema" and not climbing and (wave<2 or upper):
+		var duel=1.-smoothstep(2.6,4.3,distance())
+		var aim=(hero.position+foe.body.position)*.5+Vector3.UP*1.57
+		pos=pos.lerp(aim+Vector3(0,.535,8.95),duel*.84)
+		focus=focus.lerp(aim,duel*.84)
+	if mode in ["counter","brace"]:
+		var t=duration-remaining
+		var weight=smoothstep(0.,.232,t)*(1.-smoothstep(1.385,1.79,t)) if mode=="counter" else 0.
+		var aim=(hero.position+foe.body.position)*.5+Vector3.UP*1.31
+		pos=pos.lerp(aim+Vector3(-hero.facing*.65,.32,6.96),weight)
+		focus=focus.lerp(aim,weight)
 	if mode=="cinema":
 		var t=duration-remaining
 		blend=smoothstep(.0,.337,t)*(1.-smoothstep(2.477,3.032,t))
 		var axis=Vector3.RIGHT*end_side
 		var aim=end_mark-axis*.59+Vector3.UP*1.31
-		var orbit=aim+Vector3(-end_side*1.53,.26,3.39)
+		var orbit=aim+Vector3(-end_side*1.49,.33,4.52)
 		if t<.745:
 			# The lock. Track the gap between guards from slightly below shoulder height.
-			orbit+=Vector3(end_side*t*2.2,-.56*t,-.66*t)
+			aim.y+=.258
+			orbit+=Vector3(end_side*t*2.2,-.39*t,-.52*t)
 			roll=-.054*t*end_side
 		elif t<1.519:
 			# Eye line from the opponent's side. Keep the camera clear of the mask.
@@ -834,5 +913,7 @@ func update_camera(dt):
 	cam.position=pos+jolt+Vector3(pulse.x,pulse.y,-pulse.z)
 	cam.look_at(focus+jolt*.59+Vector3(pulse.x,pulse.y,0.),Vector3.UP)
 	cam.rotate_object_local(Vector3.BACK,roll*blend)
-	shake*=.814
+	if shake_time>0.:
+		shake=.092*shake_time/.12
+	else:shake*=.814
 	pulse=pulse.lerp(Vector3.ZERO,.142)

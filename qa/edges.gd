@@ -24,7 +24,7 @@ func run():
 	g.guard_age=.215
 	g.guarding=true
 	g.resolve_attack()
-	check(g.hp==100 and g.parries==0 and g.energy==55,"early blue block drains stamina")
+	check(g.hp==100 and g.parries==0 and g.energy==70,"early blue block drains stamina")
 	setup("blue")
 	g.guard_age=.2
 	g.resolve_attack()
@@ -41,7 +41,7 @@ func run():
 	setup("plain")
 	g.guarding=true
 	g.resolve_attack()
-	check(g.hp==100 and g.energy==81,"normal block")
+	check(g.hp==100 and g.energy==75,"normal block")
 	setup("plain")
 	g.hp=1
 	g.resolve_attack()

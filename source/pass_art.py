@@ -60,12 +60,12 @@ def twig(p,angle,size,w,depth,zdrift):
         for s in [-1,1]:
             twig(q,angle+s*r(.22,.82),size*r(.55,.82),w*r(.45,.71),depth-1,r(-.59,.59))
     elif r(0,1)>.34:
-        for _ in range(13):
+        for _ in range(24):
             a=r(-1.55,1.55)
-            origin=q+V((r(-.26,.26),r(-.13,.13),r(-.11,.11)))
+            origin=q+V((r(-.16,.16),r(-.13,.13),r(-.11,.11)))
             d=V((cos(a),sin(a),r(-.5,.5)))*r(.036,.138)
-            n=V((-sin(a),cos(a),.21))*.035
-            geo([origin-d,origin+n,origin+d,origin-n,origin+V((0,0,.018))],[(0,1,4),(1,2,4),(2,3,4),(3,0,4),(3,2,1,0)],random.choice([ruby,leaf,cinder]))
+            n=V((-sin(a),cos(a),.21))*.018
+            geo([origin-d,origin+n,origin+d,origin-n,origin+V((0,0,.018))],[(0,1,4),(1,2,4),(2,3,4),(3,0,4),(3,2,1,0)],random.choice([cinder,cinder,bark]))
 trunk=[(0,-2,0),(-.16,.54,.12),(.18,1.61,-.1),(-.14,2.6,0),(.17,3.11,0),(.34,4.5,-.17)]
 for i in range(5):
     tube(trunk[i],trunk[i+1],.44-i*.072,bark,13,.39-i*.071)
@@ -164,10 +164,21 @@ for j in range(65):
         box((x,h-.18,0),(.135,.25,1.07),bark)
         tube((x,h-.18,0),(x,h-r(.5,2.),0),.061,bark,8)
 finish('Skywalk')
-for j in range(6):
-    y=j*.217
-    tube((0,y-.09,0),(0,y+.06,0),.053,bronze,8)
-    ring(0,y,0,.084,.019,iron,True,14)
+for j in range(10):
+    v=[];f=[]
+    for i in range(24):
+        a=tau*i/24
+        for k in range(6):
+            b=tau*k/6
+            x=(.066+.017*cos(b))*cos(a)
+            z=.017*sin(b)
+            v.append((x if j%2 else z,.156*j+(.104+.017*cos(b))*sin(a),z if j%2 else x))
+            n=i*6+k;m=i*6+(k+1)%6
+            f.append((n,m,(m+6)%144,(n+6)%144))
+    geo(v,f,iron)
+for j in range(16):
+    def hook(t):return (.113*cos(2.1+t*4.7)+.055,-.18+.13*sin(2.1+t*4.7),0)
+    tube(hook(j/16),hook((j+1)/16),.028,bronzed,7,.028 if j<14 else .007)
 finish('Chain')
 for j in range(7):
     x=.1*j-.3
@@ -212,16 +223,48 @@ for j in range(27):
 for j in range(8):
     tube((.54,.0,.02),(.28+r(-.065,.057),r(-.32,-.12),r(.0,.076)),.016,wine if j%2==0 else scarf,5,.004)
 finish("Glaive")
-# Scale skirt, layered shoulder plates and helmet whiskers.
-for s in (-1,1):
-    for i in range(11):
-        a=.17+.267*i
-        for j in range(4):
-            x=(.186+j*.036)*cos(a)-.02*j
-            z=(.231+j*.04)*sin(a)*s
-            y=-.062-j*.084
-            box((x,y,z),(.074,.096,.042),iron if (i+j)%4 else bronze,.28*cos(a))
-            box((x,y-.042,z),(.074,.008,.048),stitch,.28*cos(a))
+
+# Mossy edge fragments and trailing runners along the cut stone
+moss=mat("Moss","34392a")
+for j in range(77):
+    x=r(-1.96,1.96);z=r(-.18,.17)
+    w=r(.026,.162)
+    tube((x,-.122,z),(x,w*.59,z+.032),w,random.choice(stone+[moss]),6,w*.63)
+    if j%4:continue
+    p=V((x,.04,z))
+    for k in range(random.randint(6,24)):
+        q=p+V((r(-.068,.059),r(-.085,.006),r(.012,.064) if p.z<.27 else r(-.014,.013)))
+        tube(p,q,.009,moss,5)
+        tip=q+V((r(-.098,.098),r(-.09,.06),r(-.05,.07)))
+        v=V((.033,.021,.012))
+        geo([p,(p+tip)*.5+v,tip,(p+tip)*.5-v],[(0,1,2,3),(3,2,1,0)],moss)
+        p=q
+finish("Ivy")
+# Palace with lantern-lit narrow pierced windows and stepped curved roofs.
+for j in range(3):
+    y=1.04*j
+    w=1.97-.34*j
+    box((0,y,0),(1.46*w,1.17,1.37*w),distant)
+    for i in range(-9,10):
+        if random.random()<.61:
+            box((i*.074*w,y,.688*w),(.031*w,r(.089,.24),.04),paper if i%7==0 else win)
+    box((0,y-.281,0),(1.76*w,.112,1.67*w),bark)
+    roof_layer(y+.37,w,distant)
+finish("Keep")
+# Lantern vault with a recessed arch for each four-metre bay
+for j in range(11):
     for i in range(6):
-        tube((.046,.46,.222*s),(-.28-i*.012,.344-i*.054,.25*s),.032,bronze if not i%3 else iron,6,.01)
-finish("Scales")
+        box(((i-2.5)*.663,-.12+j*.382,-1.08),(.657,.374,.32),random.choice(stone))
+for s in [-1,1]:
+    for j in range(6):
+        box((s*1.787,.157+j*.34,0),(.395,.334,.621),stone[j%4])
+    for j in range(13):
+        a=(j+.5)*pi/26.
+        box((s*1.78*cos(a),1.96+1.78*sin(a),0),(.407,.209,.653),stone[j%5],s*a)
+        box((s*1.58*cos(a),1.96+1.58*sin(a),.352),(.091,.192,.093),bronzed,s*a)
+finish('Vault',.009)
+for j in range(11):
+    box(((j-5)*.092,.008,0),(.088,.019,.83),wood)
+for z in (-.31,.31):box((0,.024,z),(1.04,.018,.081),iron)
+ring(0,.035,.175,.081,.014,patina)
+finish('Hatch')

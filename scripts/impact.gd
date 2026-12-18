@@ -111,3 +111,12 @@ func advance(dt):
 			s.node.position+=s.v*dt
 			s.node.rotation.z=atan2(s.v.y,s.v.x)
 		s.node.material_override.albedo_color.a=s.alpha*s.t/s.span
+
+func splash(at,side):
+	for j in 7:
+		var m=MeshInstance3D.new()
+		m.mesh=BoxMesh.new()
+		m.mesh.size=Vector3(randf_range(.017,.058),.009,.009)
+		m.material_override=unlit(Color(.62,.81,.97,.64))
+		m.position=at+Vector3(randf_range(-.21,.17),.028,randf_range(-.13,.29))
+		retain(m,randf_range(.096,.29),Vector3(side*randf_range(.7,3.9),randf_range(.54,2.55),randf_range(-1.,1.)))

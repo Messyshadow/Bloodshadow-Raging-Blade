@@ -44,6 +44,7 @@ func test():
 					check(g.hero.position.is_finite() and g.hero.swords[0].global_position.is_finite(),label+" pose")
 			print("checked ",g.move.name)
 	g.restart()
+	g.hero.equip(0)
 	g.foe.hp=900
 	g.foe.state="stun"
 	g.foe.t=10.
