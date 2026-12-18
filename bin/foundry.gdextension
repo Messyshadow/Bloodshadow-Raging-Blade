@@ -1,0 +1,15 @@
+[configuration]
+entry_symbol = "foundry_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+windows.x86_64 = "res://bin/foundry.dll"
+
+[dependencies]
+windows.x86_64 = {
+"res://bin/PhysX_64.dll": "",
+"res://bin/PhysXCommon_64.dll": "",
+"res://bin/PhysXFoundation_64.dll": "",
+"res://bin/PhysXCooking_64.dll": ""
+}
