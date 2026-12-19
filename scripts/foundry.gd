@@ -178,14 +178,14 @@ func setup():
 		sun.directional_shadow_max_distance=28
 		add_child(sun)
 	# Three depths of architecture, with clear gaps around the dueling spaces.
-	for i in range(-3,7):
+	for i in range(-3,10):
 		prop("Spires",i*21,-10+sin(i)*2,-34,1.05)
 	for x in [-18.,-4.,11.,22.,38.,55.]:
 		var h=clampf((x-7.)*.24,0.,5.)
 		prop("Pagoda",x,h-4.6,-32-2.*sin(x),1.26+.31*cos(x)).rotation.y=.32
-	for i in range(-2,8):
+	for i in range(-2,14):
 		var x=i*12.+5.35
-		var h=clampf((x-6.)*.22,0.,7.4)
+		var h=clampf((x-6.)*.22,0.,7.4)+clampf((x-75.)*.074,0.,6.)
 		var top=h+3.36+cos(i*3.)*1.26
 		prop("Crag",x,top,-18.,1.37).rotation.y=i*.49
 		prop("Crag",x+1.3,top+.84,-24.,1.44)
@@ -275,6 +275,7 @@ func setup():
 	stash=prop("Shrine",6.8,-5.35,-.57,.8)
 	glow(Vector3(6.8,-4.22,0),Color("77dcff"),2.6,2.14)
 	east_bridge(wear)
+	north_pass(wear)
 	prop("Ladder",18.47,2,-.43)
 	glow(Vector3(18.4,4,.25),Color("ffa753"),2.,3.5)
 	for at in [Vector2(-5.6,0),Vector2(3.88,0),Vector2(10.06,2),Vector2(16.82,2),Vector2(21,5.4),Vector2(30.63,5.4)]:
@@ -293,7 +294,7 @@ func reset():
 	native=ClassDB.class_exists("FoundryPhysics") and ClassDB.class_call_static("FoundryPhysics","reset_world").x>0
 	if not native:push_warning("PhysX unavailable, using break effects only")
 	if native:
-		for a in [Vector3(-1,-.5,6),Vector3(15,1.5,6),Vector3(27,4.9,8),Vector3(57,6.9,18)]:
+		for a in [Vector3(-1,-.5,6),Vector3(15,1.5,6),Vector3(27,4.9,8),Vector3(57,6.9,18),Vector3(93,8.9,14),Vector3(125,10.9,14),Vector3(149,12.9,6)]:
 			ClassDB.class_call_static("FoundryPhysics","add_floor",Vector3(a.x,a.y,0),Vector3(a.z,.5,2.16))
 
 func break_at(pos,dir,reach):
@@ -408,3 +409,59 @@ func east_bridge(wear):
 		prop("Gate",x,7.36,-4.77,1.02)
 		for side in [-1.,1.]:lantern(x+side*1.7,10.88,-4.13,.84)
 		inscription("听 瀑 台" if x<60. else "镇 关 楼",Vector3(x,12.16,-4.32),.431,Color("ceae7b"))
+
+# Three elevated runs. Keep the centre of each fighting space open for silhouettes.
+func north_pass(wear):
+	for district in 3:
+		var start=75.+32.*district
+		var y=9.4+2.*district
+		prop("Stairs",start,y-2.,0.)
+		prop("Crag",start+.72,y-2.04,-6.16,1.59)
+		for i in (3 if district==2 else 7):
+			var x=start+6.+i*4.
+			prop("Quay",x,y,0)
+			prop("Ivy",x,y-.04,2.05)
+			prop("Parapet",x,y,-1.79)
+			prop("Vault",x,y-5.35,1.34)
+			if i%2==0:
+				lantern(x-.65,y-2.87,1.78,.64)
+			if i in [0,3,6]:
+				prop("Reeds",x-.52,y,1.86,.76)
+				prop("Shrine",x,y,-1.36,.72)
+				if i==3 or (i==0 and district!=2):boxes.append(prop("Crate",x-.92,y,.07))
+				glow(Vector3(x,y+.85,-1.),Color("ff742a"),1.27,2.89)
+			if i%3==0:
+				prop("Maple",x-1.86,y-.64,-5.53,1.23).rotation.y=x*.29
+				prop("House",x-2.,y-3.46,-10.74,1.46).rotation.y=sin(x)*.39
+				prop("Chain",x-1.3,y+4.26,-3.4,1.7)
+			if district==0:
+				if i in [1,2,5]:
+					ravine(Vector3(x-1.,y+5.66,-10.6),wear,2.87)
+					steam(Vector3(x-1.,y-.77,-9.7))
+				if i in [2,4]:prop("Skywalk",x,y+2.11,-13.67,1.25).rotation.z=.13
+			elif district==1:
+				var a=Vector3(x-2.,y+5.47,-4.)
+				cable(a,a+Vector3.RIGHT*4.,.69)
+				lantern(x,y+4.39,-4.,.68)
+				if i%2==0:
+					prop("Keep",x,y-3.24,-9.6,1.21)
+					prop("Pennant",x+.7,y+4.76,-2.66,1.21)
+					steam(Vector3(x-.72,y-.46,-5.))
+			else:
+				prop("Keep",x,y-3.01,-10.,1.53)
+				prop("Pennant",x,y+5.29,-4.3,1.5)
+				particles(Vector3(x,y-.56,1.02),27,2.6,Vector3(2.,.2,.7),Vector3(.21,2.16,.01),23.,Color(1.24,.41,.1,.79),Vector2(.01,.021))
+		var gate_x=start+4.86
+		prop("Gate",gate_x,y-.17,-4.72,1.15)
+		inscription(["渡 鸦 坞","断 魂 渡","天 门 关"][district],Vector3(gate_x,y+5.26,-4.29),.49,Color("e3b97e"))
+		for side in [-1.,1.]:
+			lantern(gate_x+side*1.78,y+3.85,-4.18,.82)
+			prop("Chain",gate_x+side*2.33,y+3.,-3.51,1.19)
+		for j in (1 if district==2 else 3):
+			var low=particles(Vector3(gate_x+5.+9.*j,y+.22,-3.94),18,4.8,Vector3(4.74,.39,.59),Vector3(.62,.08,.17),12.,Color(.51,.61,.72,.117),Vector2(6.67,1.4))
+			fog_texture(low)
+	prop("Gate",154.,13.4,-2.88,1.27)
+	prop("Pagoda",150.6,12.54,-16.47,1.9)
+	for side in [-1.,1.]:
+		lantern(154.+side*2.19,17.31,-2.24,.93)
+		prop("Crag",154.+side*2.8,11.81,-6.84,1.26)

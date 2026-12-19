@@ -39,9 +39,10 @@ func start():
 	var switched=false
 	var in_cinema=false
 	var back=false
-	for f in 6300:
+	for f in 19800:
 		await physics_frame
 		if f<78:continue
+		if f%1800==0:print("PROGRESS ",f," ",g.wave," ",g.hero.position," foe ",g.foe.body.position," ",g.foe.state," ",g.foe.hp," casualties ",g.squad.defeated)
 		if g.ended!="":break
 		if g.wave!=last_wave:
 			print("WAVE ",g.wave," hp ",g.hp," frame ",f," pos ",g.hero.position)
@@ -51,12 +52,13 @@ func start():
 				press(JOY_BUTTON_DPAD_LEFT)
 				swap+=1
 		if g.mode=="cinema":
+			if g.executions>2 and g.remaining<2.03 and g.wave<10:press(JOY_BUTTON_B)
 			in_cinema=in_cinema or g.cam.position.z<5
 			if g.remaining<1.84:photo("bind")
 			if g.remaining<1.46:photo("finisher")
 			if g.remaining<1.23:photo("execute")
 			if g.remaining<.39:photo("after")
-			if g.wave==5 and g.remaining<1.23:photo("boss_cut")
+			if g.wave==10 and g.remaining<1.23:photo("boss_cut")
 			continue
 		var e=g.foe
 		var beat=e.state=="wind"
@@ -78,7 +80,7 @@ func start():
 			continue
 		Input.action_release("ascend")
 		if g.wave==3 and g.hero.position.x>39.:photo("east")
-		if g.wave==5 and g.hero.position.x>65.:photo("last")
+		if g.wave==10 and g.hero.position.x>145.:photo("last")
 		if beat and e.t<.22 and blue:photo("blue")
 		if beat and e.t<.39 and red:photo("red")
 		if g.mode=="bounce":photo("deflect")
@@ -103,10 +105,10 @@ func start():
 		if g.hero.style==2:switched=true
 	check(g.parries>=1,"blue parry")
 	check(g.evades>=1,"red dodge")
-	check(g.executions==6,"6 finishers")
+	check(g.executions>=6 and g.squad.defeated==g.squad.total,"finishers %d, defeated %d of %d"%[g.executions,g.squad.defeated,g.squad.total])
 	check(in_cinema and back,"camera close and restore")
 	check(stairs and climbed and g.upper,"stairs and ladder")
-	check(switched and swap==5,"switch three weapons")
+	check(switched and swap==10,"switch three weapons")
 	check(g.stage.shards.size()>0,"runtime debris")
 	check(g.ended=="胜","stage complete")
 	print("RESULT ",errors," hp ",g.hp," shards ",g.stage.shards.size())

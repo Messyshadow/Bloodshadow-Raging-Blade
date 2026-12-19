@@ -25,6 +25,7 @@ var release:Transform3D
 var weapon:MeshInstance3D
 var beat=0
 var slide=.0
+var line=0
 
 func interpolate(keys,t):
 	for i in range(1,keys.size()):
@@ -43,6 +44,19 @@ func reset(g):
 		e.body.disarmed=false
 		e.body.form=[]
 
+func contact(g):
+	var shaft=g.foe.body.swords[0]
+	var point=Vector3.ZERO
+	var distance=INF
+	for i in (2 if g.hero.style==1 else 1):
+		var edge=g.hero.swords[i]
+		var pair=Geometry3D.get_closest_points_between_segments(edge.global_position,edge.to_global(Vector3(g.move.LENGTH[g.hero.style],.11,0.)),shaft.to_global(Vector3(-.33,0.,0.)),shaft.to_global(Vector3(1.355,.31,0.)))
+		var gap=pair[0].distance_to(pair[1])
+		if gap<distance:
+			distance=gap
+			point=pair[0].lerp(pair[1],.5) if gap<.41 else pair[0]
+	return point
+
 func start(g,perfect):
 	g.action("counter" if perfect else "brace",1.79 if perfect else .25)
 	g.buffered=""
@@ -60,12 +74,12 @@ func start(g,perfect):
 	anchor=g.foe.body.position
 	axis=Vector3.RIGHT*g.direction()
 	beat=0
-	slide=.7
+	slide=.55 if g.book.charm==2 else .7
+	line=g.foe.body.attack_line
 	advance(g,0.)
 	g.hero.animate(0)
 	g.foe.body.animate(0)
-	var blade=g.hero.swords[0]
-	var impact=blade.to_global(Vector3(.279,.006,0))
+	var impact=contact(g)
 	g.fx.burst(impact,Color(2.6,1.33,.55),35)
 	g.impact(impact,g.GOLD,.0666,.109)
 	g.shake_time=.12
@@ -109,7 +123,24 @@ func advance(g,dt):
 	g.guard_age+=dt
 	if g.mode=="brace":
 		h.form=interpolate(BLOCK_KEYS,t)
+		var bias=(.46 if line==2 else float(line))*(1.-smoothstep(.14,.25,t))
+		h.form[1]+=.24*bias
+		h.form[2]+=.11*maxf(-bias,0.)
+		for j in [4,9]:
+			h.form[j]-=.09*maxf(0.,bias)
+			h.form[j+1]+=.334*bias
+			h.form[j+3]-=.27*bias
+		if line==2:
+			h.form[1]-=.74*bias
+			h.form[7]+=.67*bias
+			h.form[8]+=.92*bias
+			h.form[12]-=.42*bias
+		if h.style==2:
+			var grip=Basis(Vector3.UP,-h.form[8])*Basis(Vector3.BACK,h.form[7])
+			for j in 3:h.form[9+j]=h.form[4+j]-grip.x[j]*.19
 		e.form=LOCK+[.109*(1.-smoothstep(.0,.23,t)),0.]
+		e.form[5]+=.114*bias
+		e.form[7]+=.17*bias
 		var prev=h.position.x
 		var x=origin.x-axis.x*slide*(1.-pow(1.-smoothstep(.013,.249,t),1.64))
 		g.move_x(x-prev,true)
@@ -117,6 +148,7 @@ func advance(g,dt):
 			g.fx.splash(h.position-axis*.31,-axis.x)
 		if g.remaining<=0:
 			g.enemy_state("wait",.47)
+			g.squad.relay=true
 			e.pose="idle"
 	else:
 		h.form=interpolate(HERO_KEYS,t)

@@ -26,6 +26,14 @@ var contact_phase=.36
 var flinch=0.
 var impact_pitch=0.
 var heel=false
+var guard_line=0.
+var attack_line=0
+var oblique=false
+var step_phase=-1.
+var step_side=1.
+var guard_phase=0.
+var guard_blend=0.
+const GUARD_STRIDE=.77
 var speed_blend=0.
 var turn_timer=0.
 var last_facing=1.
@@ -141,6 +149,19 @@ func animate(dt):
 	elif pose=="rebound":
 		var k=Polearm.sample(Polearm.REBOUND,phase)
 		stance=Polearm.grip(k)
+	elif guard and pose in ["wind","swing"]:
+		# The low cut dips at the knees, the lateral cut opens the shoulders.
+		var timing=phase-1. if pose=="wind" else phase
+		var k=Polearm.sample(Polearm.RED,timing)
+		var amount=smoothstep(-.74,-.13,timing)*(1.-smoothstep(.28,.91,timing))
+		k[3]+=.105*amount if attack_line<0 else 0.
+		k[6]+=amount*(-.17 if attack_line<0 else .03)
+		k[8]+=amount*(-.195 if attack_line<0 else .077)
+		if attack_line==2:
+			k[6]+=.25*amount
+			k[8]+=.86*smoothstep(-.84,-.53,timing)-1.04*smoothstep(-.33,.05,timing)+.18*smoothstep(.1,.88,timing)
+			k[2]-=.34*amount
+		stance=Polearm.grip(k)
 	elif pose in ["sweep","cleave"]:stance=Polearm.pose(self)
 	elif guard and pose in ["idle","hurt","stun"] and (toss>.01 or crushed>.01):
 		# A rising torso opens the guard. A piledriver folds the knees and
@@ -177,6 +198,18 @@ func animate(dt):
 	var prior_step=floori((stride-PI*.5)/PI)
 	stride+=dt*absf(pace)*3.69
 	heel=prior_step!=floori((stride-PI*.5)/PI)
+	# Signed distance, not stick input: the planted boot stays fixed in world
+	# space for half a cycle, including during a backwards retreat.
+	var braced=pose=="block" and not guard
+	if braced and dt>0.:
+		var previous=guard_phase
+		guard_phase+=dt*pace*facing/GUARD_STRIDE
+		guard_blend=move_toward(guard_blend,clampf(absf(pace)*2.8,0.,1.),dt*10.)
+		heel=floori(previous*2.)!=floori(guard_phase*2.) and guard_blend>.65
+	else:
+		guard_phase=0.
+		guard_blend=0.
+	var guard_weight=sin(TAU*guard_phase)*guard_blend
 	var walk=sin(stride)*run
 	var lean=(-.26 if guard else -.32)-.249*run+.036*breath+.023*shift-.031*walk
 	var dip=(.184 if guard else .17)+.018*breath+.022*shift+run*(.019+.052*cos(stride*2.))
@@ -210,8 +243,14 @@ func animate(dt):
 			blade = 1.94
 			rear = .71
 			back = 1.33
-			dip += .085
-			lean = -.19
+			dip += .085+(.049-.047*absf(guard_weight))*guard_blend
+			lean = -.19-.043*guard_blend*signf(pace*facing)
+			twist+=guard_weight*.089+(-.42 if oblique else .19)*guard_line
+			if step_phase>=0.:
+				lean=-.19
+				twist=.14
+				dip=.25+.082*sin(PI*step_phase)+.036*sin(3.*PI*step_phase)
+			dip+=.113*maxf(0.,-guard_line)
 		"wind":
 			arm = 1.71+t*.85
 			fore = .72
@@ -277,9 +316,14 @@ func animate(dt):
 			back = .54
 			step = .03
 			dip = .095
-	var rise=5.4 if position.x>30 else 0.
-	var foot_x=position.x-(30. if rise>0 else 0.)
-	var stairs=foot_x>4.79 and foot_x<9.14 and position.y>=rise and position.y<rise+2.1 and pose!="air"
+	var rise=0.
+	var foot_x=position.x
+	for stair in [35.,75.,107.,139.]:
+		if absf(position.x-stair-2.)<3.:
+			rise=5.4 if stair==35. else 7.4+2.*floorf((stair-75.)/32.)
+			foot_x=position.x-stair+5.
+			break
+	var stairs=foot_x>4.49 and foot_x<9.51 and position.y>=rise and position.y<rise+2.1 and pose!="air"
 	if stairs:
 		dip+=.025
 		if pose=="idle":
@@ -307,7 +351,7 @@ func animate(dt):
 	trunk.position.y=.965-torso_state.z
 	if pose=="retreat":trunk.position.y+=.132*sin(PI*clampf((phase*30.-5.)/14.,0.,1.))
 	dip=torso_state.z
-	trunk.rotation=Vector3(.029*walk-.036*breath,torso_state.y,torso_state.x)
+	trunk.rotation=Vector3(.044*guard_weight+.029*walk-.036*breath,torso_state.y,torso_state.x)
 	head.rotation.z = -torso_state.x*.73-.077+.022*sin(weight_time+.76)+.25*flinch
 	head.rotation.y=-torso_state.y*.62
 	head.rotation.z-=.182*glide
@@ -341,6 +385,20 @@ func animate(dt):
 			lift*=1.-braking
 		if pose=="air_step":lift=.34 if i==0 else .17
 		var offset=aim*.389 if feet.is_empty() else feet[i]
+		var toe_roll=0.
+		if braced:
+			var u=fposmod(guard_phase+.5*i,1.)
+			var swing=sin(PI*minf(u*2.,1.))
+			var travel=GUARD_STRIDE*(smoothstep(0.,.5,u)-u-.25)
+			offset=lerpf(offset,side*.321+travel,guard_blend)
+			lift+=(.175 if stairs else .132)*swing*swing*guard_blend
+			toe_roll=-.24*sin(4.*PI*u)*swing*guard_blend*signf(pace*facing)
+		if braced and step_phase>=0.:
+			var p=step_phase if side==step_side else step_phase-.39
+			var air=sin(PI*clampf((p-.07)/.52,0.,1.))
+			offset=side*.32+step_side*(.173*air-.085*sin(TAU*step_phase))
+			lift=.173*air
+			toe_roll=-.39*step_side*air*cos(PI*p)
 		lift+=glide*(.023 if i==0 else .059)
 		if guard:
 			if toss>0.:
@@ -362,7 +420,7 @@ func animate(dt):
 		hips[i].position.y = trunk.position.y
 		hips[i].rotation.z = atan2(offset,drop)+bend
 		knees[i].rotation.z = -acos(clampf((dist*dist-.445*.445-.422*.422)/(2*.445*.422),-1,1))
-		boots[i].rotation.z = -hips[i].rotation.z-knees[i].rotation.z-.23*maxf(0.,lift)+.99*glide
+		boots[i].rotation.z = -hips[i].rotation.z-knees[i].rotation.z-.23*maxf(0.,lift)+.99*glide+toe_roll
 		var upper = arm if i==0 else rear
 		var lower = fore if i==0 else back
 		var damp=1. if dt==0 else 1.-exp(-dt*(55 if pose=="slash" else 29))
@@ -425,13 +483,21 @@ func animate(dt):
 				wrist=Vector3(.683,.018+.035*breath,.115)
 				pitch=2.07+.05*breath
 				yaw=.45
+		if pose=="block" and not guard:
+			wrist.y+=.335*guard_line
+			wrist.x-=.112*maxf(0.,guard_line)
+			pitch-=.29*guard_line
+			yaw-=.22*guard_line
+			if oblique:
+				yaw+=.75*guard_line
+				pitch+=.59*guard_line
 		var rot=Basis(Vector3.UP,-yaw)*Basis(Vector3.BACK,pitch)
 		motion.reach(self,0,mid+wrist,rot,1.)
 		if left:
 			var grip=.54 if guard else .19
 			motion.reach(self,1,mid+wrist-rot.x*grip,rot,1.)
 		elif pose=="block":
-			motion.reach(self,1,mid+Vector3(.311,.015,-.11),Basis(Vector3.UP,-.29)*Basis(Vector3.BACK,.72),1.)
+			motion.reach(self,1,mid+Vector3(.311,.015+.31*guard_line,-.11),Basis(Vector3.UP,-.29)*Basis(Vector3.BACK,.72-.25*guard_line),1.)
 		elif pose!="wind":
 			motion.reach(self,1,mid+Vector3(-.379+.32*walk,-.249+.073*breath,-.253),
 				Basis(Vector3.BACK,-2.66+.168*walk+.093*shift),.94)

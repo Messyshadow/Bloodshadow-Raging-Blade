@@ -75,15 +75,15 @@ func diamond(x,y,r,c):
 	draw_colored_polygon([Vector2(x,y-r),Vector2(x+r,y),Vector2(x,y+r),Vector2(x-r,y)],c)
 
 func map_point(x,y):
-	return Vector2(1269.+(x+7.)*3.73,91.-y*6.44)
+	return Vector2(1269.+(x+7.)*1.857,97.-y*4.61)
 
 func minimap(g):
-	var rooms=[[-7,0,5,0],[5,0,9,2],[9,2,18.47,2],[18.47,2,19.35,5.4],[19.35,5.4,35.,5.4],[35.,5.4,39.,7.4],[39.,7.4,50.5,7.4],[50.5,7.4,62.3,7.4],[62.3,7.4,73.,7.4]]
+	var rooms=[[-7,0,5,0],[5,0,9,2],[9,2,18.47,2],[18.47,2,19.35,5.4],[19.35,5.4,35.,5.4],[35.,5.4,39.,7.4],[39.,7.4,50.5,7.4],[50.5,7.4,62.3,7.4],[62.3,7.4,75.,7.4],[75.,7.4,79.,9.4],[79.,9.4,92.4,9.4],[92.4,9.4,107.,9.4],[107.,9.4,111.,11.4],[111.,11.4,123.4,11.4],[123.4,11.4,139.,11.4],[139.,11.4,143.,13.4],[143.,13.4,152.45,13.4]]
 	if g.secret_seen:rooms.append_array([[2.9,0,2.9,-5.35],[2.9,-5.35,10.7,-5.35],[10.7,-5.35,10.7,2]])
 	for r in rooms:
 		var a=map_point(r[0],r[1])
 		var b=map_point(r[2],r[3])
-		var d=Vector2(0.,9.) if absf(b.x-a.x)>10. else Vector2(4.,0.)
+		var d=Vector2(0.,6.) if absf(b.x-a.x)>3. else Vector2(2.5,0.)
 		var v=PackedVector2Array([a-d,b-d,b+d,a+d,a-d])
 		draw_colored_polygon(v,Color(.019,.02,.029,.69))
 		var reached=g.explored>=r[0] or r[1]<0.
@@ -112,7 +112,7 @@ func slots(g):
 		draw_rect(Rect2(x-4,y-23,8,7),GOLD)
 		draw_line(Vector2(x-9,y-3),Vector2(x+10,y-3),FIRE,3,true)
 		txt(str(g.supplies[i]),x+16,y+24,17,CREAM,true,sans)
-		txt((["LT","RT"] if g.pad else ["3","4"])[i],x,y+59,16,GOLD,true,sans)
+		txt((["L3","R3"] if g.pad else ["3","4"])[i],x,y+59,16,GOLD,true,sans)
 
 func crest():
 	var p=Vector2(79,74)
@@ -130,6 +130,9 @@ func _draw():
 	var g=game
 	var e=g.foe
 	var pad=g.pad
+	if g.paused:
+		g.book.draw(self,g)
+		return
 	var all=Rect2(0,0,1600,900)
 	if flare>0:draw_rect(all,Color(flash,flare))
 	if damage>0:draw_rect(all,Color(.64,.015,.01,.23*damage))
@@ -147,7 +150,6 @@ func _draw():
 			txt(name[0],edge,425,77,Color(CREAM,a),true)
 			txt(name[1],edge,505,77,Color(CREAM,a),true)
 			draw_line(Vector2(edge,542),Vector2(edge,588),Color(GOLD,a),1.5,true)
-		if g.paused:txt("暂  停",800,79,32,CREAM,true)
 		return
 	draw_texture_rect(shade,Rect2(0,0,1600,185),false)
 	draw_set_transform(Vector2(1600,900),PI)
@@ -158,6 +160,9 @@ func _draw():
 	txt(g.WEAPONS[g.hero.style],226,44,18,GOLD,false,sans)
 	bar(133,59,329,12,g.hp/100.,Color("b13623"))
 	bar(132,83,247,9,g.energy/100.,Color("439385"))
+	bar(132,102,202,6,g.arts.pure/100.,GOLD)
+	diamond(230,105,4,DARK)
+	diamond(261,105,4,DARK)
 	minimap(g)
 	slots(g)
 	var ghost_step=g.mode=="dodge" and g.slide.perfect
@@ -169,7 +174,7 @@ func _draw():
 			p.x+=g.direction()*167.*reach
 		p.x=clampf(p.x,160,1440)
 		p.y=maxf(p.y,166)
-		txt(g.NAMES[g.wave],p.x,p.y-15,24,CREAM,true)
+		txt(e.title,p.x,p.y-15,24,CREAM,true)
 		bar(p.x-95,p.y,190,8,float(e.hp)/(100 if g.training else e.max),FIRE)
 		bar(p.x-96,p.y+15,185,4,e.armor/100.,GOLD)
 		if g.ready_kill():
@@ -198,6 +203,12 @@ func _draw():
 			txt("Y  破招" if pad else "F  破招",p.x,p.y-59,27,GOLD,true)
 		elif e.state=="stun":
 			txt("破 势",p.x,p.y-58,28,GOLD,true)
+	if not g.training and g.squad.deployed and not g.below and not g.climbing and not ghost_step:
+		for other in g.squad.active:
+			if other==e or other.hp<=0 or not other.body.visible:continue
+			var tag=screen(other.body.position+Vector3.UP*other.body.scale.x*2.08)
+			if tag.x<55. or tag.x>1545.:continue
+			bar(tag.x-52.,maxf(152.,tag.y),104.,5.,float(other.hp)/other.max,Color("bb7659"))
 	if g.chain>=2 and g.chain_time>0:
 		txt("%02d" % g.chain,104,384,62,GOLD,true)
 		txt("连 斩",103,421,25,CREAM,true)
@@ -215,13 +226,13 @@ func _draw():
 		txt(("左摇杆向上" if pad else "按住 W") + "  攀上木梯",800,759,28,GOLD,true)
 	elif g.wave==1 and g.hero.position.x<8:
 		txt("向右登上石阶",800,755,26,GOLD,true)
-	var keys="X 轻击    Y 重击    LB 格挡    RB 闪避    A 跳跃    十字键左右 换武    B 处决" if pad else "左键 轻击    F 重击    右键 格挡    Shift 闪避    空格 跳跃    滚轮 换武    F 处决"
-	if not g.active or g.paused:txt(keys,800,861,21,CREAM,true,sans)
+	var keys="X 轻击    Y 重击    LB 格挡    RB 闪避    A 跳跃    十字键左右 换武    B 处决" if pad else "左键 轻击    F 重击    右键 格挡    Shift 闪避    空格 跳跃    滚轮 换武    E 处决"
+	if not g.active:txt(keys,800,861,21,CREAM,true,sans)
 	if not g.active:
 		txt("蓝光 · 弹反",672,820,24,g.BLUE,true)
 		txt("红光 · 闪避",928,820,24,Color("ff7663"),true)
 		diamond(800,811,5,GOLD)
-	if not g.active:txt("Start 暂停" if pad else "Esc 暂停",1432,859,17,GOLD,false,sans)
+	if not g.active:txt("Menu / View" if pad else "Esc / Tab",1415,859,17,GOLD,false,sans)
 	if g.training or g.stepping or g.debug_shapes:
 		draw_rect(Rect2(244,773,1112,112),DARK)
 		var label="训练 · "+str(g.drill) if g.training else "演武"
@@ -234,13 +245,10 @@ func _draw():
 				draw_line(a,b,Color(.2,.86,1.,.19),113.*actor.scale.x,true)
 				for sword in actor.swords:
 					if sword.visible:draw_line(screen(sword.global_position),screen(sword.to_global(Vector3(1.35 if actor.guard else g.move.LENGTH[actor.style],.12,0))),GOLD,3,true)
-	if g.paused or g.ended!="":
+	if g.ended!="":
 		draw_rect(all,Color(.005,.011,.023,.77))
-		if g.paused:
-			txt(keys,800,721,22,CREAM,true,sans)
-			txt("LT 回春丹   RT 归元丹" if pad else "3 回春丹   4 归元丹",800,772,21,GOLD,true,sans)
-		var title="暂  停" if g.paused else ("关  门  已  破" if g.ended=="胜" else "折  戟")
+		var title=("关  门  已  破" if g.ended=="胜" else "折  戟")
 		txt(title,800,336,72,CREAM,true)
 		txt("弹反  %d      鬼步  %d      处决  %d" % [g.parries,g.evades,g.executions],800,424,29,GOLD,true)
 		txt("蓝光收圈时按格挡，红光收圈时按闪避。破势后连续进攻。",800,509,23,CREAM,true,sans)
-		txt(("Start 继续    Back 重试" if pad else "Esc 继续    R 重试    F11 全屏") if g.paused else ("A 再战" if pad else "空格  再战"),800,613,31,GOLD,true)
+		txt(("A 再战" if pad else "空格  再战"),800,613,31,GOLD,true)

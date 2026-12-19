@@ -46,3 +46,6 @@ mono_crash.*.json
 !/qa/reel.gd
 !/qa/sky.gd
 !/qa/sky_edges.gd
+!/qa/guard_party.gd
+!/qa/encounters.gd
+!/qa/arts.gd
