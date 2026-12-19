@@ -163,6 +163,10 @@ func _draw():
 	var ghost_step=g.mode=="dodge" and g.slide.perfect
 	if g.active and not ghost_step and not g.below and g.mode not in ["counter","brace"] and g.distance()<5.9 and e.hp>0 and not g.climbing and (g.wave!=2 or g.upper):
 		var p=screen(e.body.position+Vector3.UP*(2.29*e.body.scale.x))
+		# Leave the space between both fighters clear during a launcher.
+		if e.state!="wind":
+			var reach=smoothstep(.23,1.51,g.flight.camera_lift)*(1.-smoothstep(1.75,3.2,g.distance()))
+			p.x+=g.direction()*167.*reach
 		p.x=clampf(p.x,160,1440)
 		p.y=maxf(p.y,166)
 		txt(g.NAMES[g.wave],p.x,p.y-15,24,CREAM,true)

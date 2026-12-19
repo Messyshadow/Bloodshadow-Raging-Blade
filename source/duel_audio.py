@@ -56,11 +56,42 @@ def save(name,x,duration,pan=0):
         w.setparams((2,2,R,0,'NONE',''))
         w.writeframes((32767*a).astype('<i2').tobytes())
 
-# Bright double chime precedes the overhead strike. Low rasp for the sweep.
-save('blue',.51*crack(.012)+ring(.018,892,.27)+.26*tone(712+481*t)*swell(.083,.054)+.54*ring(.148,1338,.196)+.27*rush(.29,.19,593),.83)
+# Blue telegraph: tension in the haft, steel pulled along steel, then air.
+# The six resonances are struck together, never replayed as a second chime.
+# Retain the draw order of the shared seeded renderer for unrelated cues.
+def lift_blade():
+    grip = (.61*air(114,490)*env(.005,.047,.003)
+            +.32*air(570,2630)*env(.009,.022,.002)
+            +.12*air(2100,6170)*env(.018,.041,.004))
+    modes = [(293,.32,.133),(547,.43,.145),(822,.37,.145),
+             (1382,.31,.127),(2038,.16,.116),(3243,.092,.082)]
+    offsets = rng.uniform(-4.,4.,len(modes))
+    phases = rng.uniform(-pi,pi,len(modes))
+    steel = np.zeros_like(t)
+    for (hz,gain,decay),offset,phase in zip(modes,offsets,phases):
+        # A slight pitch release across the first few milliseconds.
+        angle = 2*pi*(hz*t+.00035*hz*(1.-np.exp(-t/.017)))+phase
+        steel += gain*(np.sin(angle)+.43*np.sin(angle+2*pi*offset*t))*env(.012,decay,.0025)
+    lift = np.clip((t-.024)/.211,0,1)
+    rasp = (air(260,960)*(.41-.36*lift)+air(920,2760)*.34+
+            air(2830,5390)*.17*lift)*swell(.161,.091)
+    return grip + steel + .54*rasp + .18*tone(309+133*lift)*swell(.126,.070)
+
+def falling_edge():
+    # The game starts this sound 150 ms before contact. Leave the impact
+    # itself to guard, parry, armour or wet stone, depending on the result.
+    belly = air(56,228)*swell(.150,.062)+.44*air(226,573)*swell(.122,.063)
+    slice_air = (.36*air(623,1530)*swell(.11,.056)
+                 +.31*air(1390,3210)*swell(.124,.026)
+                 +.14*air(3300,6320)*swell(.131,.016))
+    wake = .37*air(90,421)*swell(.185,.058)+.19*air(364,1026)*swell(.149,.026)
+    pull = .52*tone(83+128*(1.-np.tanh((t-.114)/.042)))*swell(.132,.056)
+    return belly+slice_air+wake+pull
+
+save('blue',lift_blade(),.446)
 save('red',.72*thump(.012,86,.175)+.53*air(146,532)*env(.033,.19,.046)+
      .41*ring(.029,211,.148)+.52*thump(.122,78)+.32*rush(.38,.184,233),.823)
-save('downcut',rush(.168,.068,1369)+.64*rush(.117,.101,363)+.46*thump(.18,87),.493,.24)
+save('downcut',falling_edge(),.362,.14)
 save('crosswind',rush(.141,.098,599)+.47*rush(.217,.066,326)+.69*air(60,282)*swell(.188,.124),.574,.56)
 save('parry',1.18*crack(.002)+1.48*thump(.004,124,.064)+.92*ring(.006,1286,.308)+
      .53*ring(.019,991,.171)+.21*air(2120,7860)*env(.041,.109),1.014)
@@ -80,3 +111,13 @@ for i in range(3):
 save('dive',rush(.145,.119,466)+.36*air(197,871)*swell(.222,.14),.51)
 save('pound',1.62*thump(.006,53,.174)+crack(.0)+.478*ring(.014,315,.173),.776)
 save('spray',air(814,6280)*env(.011,.089,.027)+.42*air(113,667)*env(0,.092,.022),.44,.36)
+
+# Short edge contacts are independent of the swing cues (misses stay quiet).
+rng = np.random.default_rng(331907)
+for i,hz in enumerate((1373, 1671, 1037)):
+    bite = .83*crack(.002) + .53*air(750,4050)*env(.003,.036)
+    body = (.77+.22*i)*thump(.005,138-24*i,.062+.012*i)
+    steel = .42*ring(.005,hz,.084)+.18*ring(.014,hz*.62,.071)
+    save('sky_hit'+str(i+1),bite+body+steel,.346+.039*i,.12*(-1)**i)
+save('sky_break',1.33*thump(.008,74,.14)+1.06*crack(.001)+.54*crack(.027)+
+     .42*air(129,492)*env(.009,.122)+.36*ring(.009,524,.154),.597)

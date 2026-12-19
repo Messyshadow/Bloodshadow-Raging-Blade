@@ -17,6 +17,11 @@ func reset(a):
 	a.form=[]
 	a.pose="idle"
 	a.aerial=false
+	a.rise_speed=0.
+	a.braking=0.
+	a.toss=0.
+	a.tumble=0.
+	a.crushed=0.
 	a.phase=0.
 	a.pace=0.
 	a.clock=0.
@@ -39,7 +44,13 @@ func go():
 		h.aerial=key.begins_with("A") or key=="Dive"
 		var frames=[]
 		for f in spec[0]:
-			h.phase=minf(1.,f/6.) if key=="Dive" else float(f)/spec[0]
+			h.phase=float(f)/spec[0]
+			if key=="Dive":
+				# The in-place action uses a jump from the bridge apex.
+				var elapsed=f*DT
+				h.phase=.37*minf(elapsed/.156,1.)+.63*smoothstep(.0,.111,maxf(0.,elapsed-.15))
+				h.rise_speed=-minf(24.,maxf(0.,elapsed-.15)*94.)
+				h.braking=smoothstep(18.,23.,f)
 			h.animate(DT)
 			frames.append(frame(h))
 		result.Shadow[key]=frames
@@ -71,6 +82,27 @@ func go():
 		b.animate(DT)
 		result.Shadow.Execute.append(frame(h,h.position-origin))
 		result.Warden.Execute.append(frame(b,b.position-origin))
+	# Synchronized world-space takes for reviewing contact timing in Blender.
+	for pair in [["SkyChain","LLL",5],["SkyDive","LLH",6],["Apex","H",29]]:
+		g.practice("dummy")
+		h.position.x=b.position.x-1.29
+		var start=b.position
+		var sent=0
+		var used=[]
+		var actor_frames=[]
+		var target_frames=[]
+		g.events["leap"]=.15
+		for tick in 100:
+			if sent<pair[1].length() and ((sent==0 and tick==pair[2]) or (sent>0 and g.mode=="slash" and used.size()==sent and g.move.frame(h.phase)>=g.move.spec[3]-2)):
+				g.events["light" if pair[1][sent]=="L" else "heavy"]=.15
+				sent+=1
+			g._physics_process(DT)
+			actor_frames.append(frame(h,h.position-start))
+			target_frames.append(frame(b,b.position-start))
+			if g.mode=="slash" and g.move.name not in used:used.append(g.move.name)
+			if tick>5 and h.position.y==0 and g.mode=="idle":break
+		result.Shadow[pair[0]]=actor_frames
+		result.Warden[pair[0]]=target_frames
 	var file=FileAccess.open("res://qa/motion.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify(result,"",false))
 	file.close()

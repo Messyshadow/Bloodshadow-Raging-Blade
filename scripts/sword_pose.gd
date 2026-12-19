@@ -68,6 +68,29 @@ func sample(name,t,beat):
 		return mix_key(poses[0],poses[1],smoothstep(beat-ramp,beat,t))
 	return mix_key(poses[1],poses[2],smoothstep(beat,beat+.198,t))
 
+# Air chains carry the previous follow-through into the next chamber.
+# Both wrists have a path even when only the lead edge deals damage.
+const SKY={
+	"A1":[[-.17,-.41,.37,-1.95,.18,-.48,.164,-.89],
+		[.61,-.34,.09,-.66,.15,-.45,.123,.15],[.33,.37,.17,1.29,.23,-.05,.09,.99]],
+	"A2":[[.03,.36,.43,.69,1.49,-.12,.116,1.08],
+		[.72,-.16,.135,-.46,.01,-.48,.151,-.17],[.29,-.235,-.3,-.28,-1.93,-.33,.123,-1.12]],
+	"A3":[[-.163,.47,.21,2.44,-.06,.06,.094,-.94],
+		[.69,-.293,.08,-.46,.017,-.56,.154,.18],[.32,-.468,.19,-1.42,-.39,-.684,.213,.96]]
+}
+func sky_move(name,t,beat):
+	var poses=SKY[name]
+	var before=smoothstep(-.032,beat+.036,t)
+	var after=smoothstep(beat-.03,beat+.31,t)
+	key=mix_key(mix_key(poses[0],poses[1],before),poses[2],after)
+	amount=1.-smoothstep(.63,1.,t)
+	weight=sin(PI*minf(1.,t*1.37))
+	if name=="A2":
+		turn=.72*sin(PI*smoothstep(0.,.53,t))
+	elif name=="A3":
+		turn=-TAU*smoothstep(-.037,beat+.029,t)
+	else:turn=.29*sin(PI*smoothstep(0.,.67,t))
+
 func evaluate(name,t,beat,style):
 	key=sample(name,t,beat)
 	amount=smoothstep(0,beat*.51,t)*(1.-smoothstep(beat+.21,1.,t))
@@ -82,12 +105,16 @@ func evaluate(name,t,beat,style):
 		if name=="H1" and t<.25:
 			key=mix_key(DRAG,GRAND,smoothstep(0.,.25,t))
 			secondary=key.duplicate()
+	if name in SKY:
+		sky_move(name,t,beat)
+		return
 	if name=="Dive":
 		amount=1.
 		weight=1.
-		key=mix_key(GRAND,[.518,-.05,.18,-1.55,.07,-.884,.271,.2],smoothstep(.19,.89,t))
-		secondary=key.duplicate()
-		turn=0.
+		var gather=mix_key([-.18,.124,.4,2.89,.38,-.46,.263,-.92],GRAND,smoothstep(0.,.37,t))
+		key=mix_key(gather,[.53,-.128,.15,-1.41,.043,-.895,.18,.34],smoothstep(.37,.899,t))
+		secondary=mix_key(gather,[.48,-.137,.157,-1.643,.0,-.89,.18,.27],smoothstep(.394,.95,t))
+		turn=.37*sin(PI*minf(1.,t*1.2))
 		return
 	weight=smoothstep(.0,beat,t)*(1.-smoothstep(beat+.12,1.,t))
 	turn=0.

@@ -44,3 +44,5 @@ mono_crash.*.json
 !/qa/polish.gd
 !/qa/bake.gd
 !/qa/reel.gd
+!/qa/sky.gd
+!/qa/sky_edges.gd

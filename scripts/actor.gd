@@ -41,6 +41,11 @@ var slide_yaw=0.
 var recovering=false
 var aerial=false
 var braking=0.
+var rise_speed=0.
+var toss=0.
+var tumble=0.
+var crushed=0.
+var tail_wind=0.
 var form=[]
 var disarmed=false
 var torso_state=Vector3.ZERO
@@ -137,6 +142,15 @@ func animate(dt):
 		var k=Polearm.sample(Polearm.REBOUND,phase)
 		stance=Polearm.grip(k)
 	elif pose in ["sweep","cleave"]:stance=Polearm.pose(self)
+	elif guard and pose in ["idle","hurt","stun"] and (toss>.01 or crushed>.01):
+		# A rising torso opens the guard. A piledriver folds the knees and
+		# carries the glaive down with the hands, even on the receiving side.
+		var back=toss*(1.-tumble)
+		var down=maxf(crushed,toss*tumble)
+		stance=Polearm.grip([0.,-.26+.92*back-.59*down,.14-.74*back+.46*down,
+			.184+.082*toss+.23*down,1.15-.33*toss+.15*down,
+			.53-.22*back,-.09+.28*back-.168*down,.193,
+			.14+.912*back-.52*down,-.16+.39*toss,-.072*back,.0])
 	clock += dt
 	var action=technique if pose=="slash" else pose
 	if last_action!=action or dt<=0:
@@ -246,11 +260,14 @@ func animate(dt):
 			rear=.34
 			alt=-1.91-.73*t
 		"air":
-			step = .79
-			lean = -.18
-			rear = -1.08
-			arm = 1.1
-			blade = 1.04
+			var reach=smoothstep(-8.,9.,rise_speed)
+			step=.82+.28*reach
+			lean=-.13-.32*reach
+			twist=.44-.92*reach
+			rear=-1.32+.43*reach
+			arm=.68+.49*reach
+			blade=.84-1.56*reach
+			dip=.114+.18*braking
 		"climb":
 			rotation.y = PI*.5
 			lean = -.092
@@ -310,11 +327,25 @@ func animate(dt):
 			lift=.17+.156*sin(stride)*side
 			aim=.14
 		if pose=="air" or (striking and aerial):
-			lift=(.367 if i==0 else .185)*(1.-braking if striking and technique=="Dive" else 1.)
+			var stride_air=smoothstep(-7.,8.,rise_speed)
+			aim*=.84
+			lift=(.246+.17*stride_air if i==0 else .36-.23*stride_air)
+			if striking:
+				var cross=sin(t*PI)
+				if technique=="A2":cross=-cross
+				lift=.328+.144*side*cross
+				aim*=.74+.34*side*cross
+				if technique=="Dive":
+					aim*=lerpf(.56,1.,t)
+					lift=.411-.18*t+.105*side*(1.-t)
+			lift*=1.-braking
 		if pose=="air_step":lift=.34 if i==0 else .17
 		var offset=aim*.389 if feet.is_empty() else feet[i]
 		lift+=glide*(.023 if i==0 else .059)
 		if guard:
+			if toss>0.:
+				lift+=toss*(.116 if i==0 else .267)
+				offset+=toss*(.22 if i==0 else .11)
 			offset-=trunk.position.x
 			if stance.size()>15 and i==0:lift+=stance[15]
 		if stairs:
@@ -408,6 +439,7 @@ func animate(dt):
 		for i in arm_chain.size():
 			var joint=arm_chain[i]
 			joint.basis=entry_rot[i].slerp(joint.basis,smoothstep(0.,1.,entry)).orthonormalized()
+	tail_wind=lerpf(tail_wind,clampf(-rise_speed/14.,-.55,1.) if pose=="air" or (aerial and striking) else 0.,1.-exp(-dt*21.) if dt>0 else 1.)
 	for j in mantle.size():
 		var cloth=mantle[j].mesh
 		cloth.clear_surfaces()
@@ -416,6 +448,7 @@ func animate(dt):
 			var u=k/12.
 			var furl=(.75*run+(.58 if pose in ["counter","brace"] else 0.)+(.58*motion.weight if striking else .0))
 			var tail=Vector3(-u*(.53+.22*furl+.076*sin(j*1.91)),u*(-.523+.426*furl+.089*sin(6.*clock+j*.67-u*4.)),u*.102*(j-1.5))
+			tail.y+=tail_wind*u*.62
 			for s in [-1.,1.]:
 				if glide>0.:
 					var wind=Vector3(-u*.73,.062*u+.032*sin(5.*u+j)*u,u*.092*(j-1.5))
@@ -430,7 +463,9 @@ func animate(dt):
 		for k in 17:
 			var f = k/16.
 			var p = Vector3(-f*(.94-.26*j+.38*run+(.35*motion.weight if striking else 0.)),f*(.155*sin(clock*5-f*7+j)-.22+.23*run-.13*j),.082*sin(clock*4+f*6)*f)
-			if striking and technique=="Dive":p=trunk.basis.inverse()*Vector3(-.31*f,.96*f,.062*sin(f*9.))
+			if absf(tail_wind)>.001:
+				var air_dir=Vector3(-.57*f,(1.12-.15*j)*signf(tail_wind)*f+.06*sin(8.*f+clock*16.),.061*sin(f*9.))
+				p=p.lerp(trunk.basis.inverse()*air_dir,absf(tail_wind))
 			if glide>0.:
 				var wind=Vector3(-f*(1.26-.23*j),f*(.172+.121*sin(clock*8-f*8+j)),p.z)
 				p=p.lerp(trunk.basis.inverse()*wind,glide)

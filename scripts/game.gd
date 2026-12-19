@@ -17,6 +17,7 @@ var legacy=false
 var no_shake=false
 var subtle=false
 var hit_count=0
+var flight=preload("res://scripts/flight.gd").new()
 var air_used=false
 var plunged=false
 var landing=false
@@ -177,7 +178,7 @@ func _ready():
 	add_child(layer)
 	layer.add_child(ui)
 	ui.game=self
-	for sound in ["hall","rain","clang","shift","guard","red","blue","end","step","heavy","evade","hit","hit_b","slam","wood","slice","step_b","step_c","step_d","land","draw","flick","iron_drop","disarm","skid","downcut","crosswind","parry","pass","bind_steel","unsheathe","finisher_wind","sheath","air1","air2","air3","dive","pound","spray"]:
+	for sound in ["hall","rain","clang","shift","guard","red","blue","end","step","heavy","evade","hit","hit_b","slam","wood","slice","step_b","step_c","step_d","land","draw","flick","iron_drop","disarm","skid","downcut","crosswind","parry","pass","bind_steel","unsheathe","finisher_wind","sheath","air1","air2","air3","dive","pound","spray","sky_hit1","sky_hit2","sky_hit3","sky_break"]:
 		volumes[sound]=load("res://assets/"+sound+".wav")
 	play("hall",-17,true)
 	play("rain",-23,true)
@@ -207,6 +208,8 @@ func fade_cues(keys=[]):
 			fade.tween_callback(a.queue_free)
 
 func restart():
+	flight.camera_lift=0.
+	flight.peak=0.
 	fade_cues()
 	training=false
 	pair_test=false
@@ -260,6 +263,9 @@ func restart():
 		e.body.pose="idle"
 		e.body.pace=0
 		e.body.hurt_light=0
+		e.body.toss=0.
+		e.body.tumble=0.
+		e.body.crushed=0.
 		e.body.flinch=0
 		e.body.recovering=false
 		e.body.show()
@@ -290,6 +296,7 @@ func restart():
 	ui.reset()
 
 func clear_strings():
+	flight.reset()
 	air_used=false
 	plunged=false
 	landing=false
@@ -478,6 +485,9 @@ func move_x(change,through=false):
 	hero.position.x=goal
 
 func action(state,span):
+	if state!="slash" and flight.in_dive:
+		flight.in_dive=false
+		fade_cues(["dive"])
 	mode=state
 	duration=span
 	remaining=span
@@ -528,12 +538,10 @@ func start_move(key):
 	action("slash",move.seconds)
 	buffered=""
 	next_strike=""
-	if key.begins_with("A"):air_used=true
-	elif key=="Dive":
-		plunged=true
-		vx*=.25
-		vz=minf(0.,vz*.13)
-		play("dive",-7)
+	if key.begins_with("A") or key=="Dive":
+		if key=="Dive":plunged=true
+		else:air_used=true
+		flight.attack(self,key)
 	else:vx=0.
 
 func finish_dive():
@@ -546,9 +554,11 @@ func finish_dive():
 		do_hit(foe.body.position+Vector3.UP*.35)
 	for side in [-1.,1.]:fx.wake(at,side)
 	fx.burst(at+Vector3.UP*.084,GOLD,28)
+	fx.crash(at,clampf(flight.landing_speed/22.,.46,1.))
+	shake=maxf(shake,.074)
 	play("pound",-5)
 	play("spray",-10)
-	pulse=Vector3(0.,-.06,.23)
+	pulse=Vector3(0.,-.092,.39)
 	action("land",20./60.)
 	hero.pose="land"
 	buffered=""
@@ -627,7 +637,10 @@ func play_hero(dt):
 	if mode not in ["hurt","dodge"] and (mode!="bounce" or remaining<.087):
 		var swap=int(take("switch"))-int(take("previous"))
 		if swap:
-			if mode=="slash":action("idle",0)
+			if mode=="slash":
+				action("idle",0)
+				next_strike=""
+				buffered=""
 			combo=0
 			hero.equip(posmod(hero.style+swap,3))
 			play("shift",-9)
@@ -651,8 +664,8 @@ func play_hero(dt):
 			if distance()<3.3:hero.facing=direction()
 			action("block",.192)
 		elif not locked and take("leap") and hero.position.y<=ground(hero.position.x)+.03:
-			vz=8.
-			play("evade",-13)
+			flight.jump(self)
+			play("evade",-16)
 			action("idle",0.)
 		elif buffered!="" and hero.style==1 and mode=="slash":
 			var link=move.branch(1.-remaining/duration,buffered)
@@ -690,24 +703,13 @@ func play_hero(dt):
 	if mode=="dodge":
 		slide.advance(self,on_floor)
 	elif mode=="slash" and move.name=="Dive":
-		var height=hero.position.y-ground(hero.position.x)
-		var f=(duration-remaining)*60.
-		hero.phase=clampf(f/6.,0.,1.)
-		if f>=6.99 or height<.8:
-			vz=clampf(vz-dt*26.,-22.,-12.)
-			hero.phase=1.
-		hero.aerial=true
-		hero.braking=1.-smoothstep(.0,.8,height)
-		move_x(vx*dt)
-		hero.position.y+=vz*dt
-		if hero.position.y<=ground(hero.position.x):
-			hero.position.y=ground(hero.position.x)
-			vz=0.
-			landing=true
+		flight.plunge(self,dt)
 		return
 	elif mode=="slash":
 		hero.aerial=move.name.begins_with("A")
-		if hero.aerial:move_x(vx*.46*dt)
+		if hero.aerial:
+			vx=move_toward(vx,dx*3.9,dt*15.)
+			move_x(vx*.46*dt)
 		move_x(hero.facing*(move.step_at(hero.phase)-move.step_at(maxf(0.,hero.phase-dt/duration))))
 		if not move.sounded and hero.phase*duration>=move.beat*duration-(.135 if heavy else .066):
 			move.sounded=true
@@ -729,10 +731,7 @@ func play_hero(dt):
 		hero.pace=vx
 		if not on_floor:hero.pose="air"
 	if on_floor: hero.position.y=ground(hero.position.x)
-	var gravity=22.
-	if hero.aerial and move.name in ["A1","A2"] and move.frame(hero.phase) in range(3,9):gravity*=.65
-	vz-=gravity*dt
-	hero.position.y+=vz*dt
+	flight.step(self,dt)
 	if hero.position.y<=ground(hero.position.x):
 		if vz < -4.5:play("land",-16)
 		if hero.aerial or (not on_floor and mode=="idle"):
@@ -749,12 +748,16 @@ func sample_attack():
 	var idx=hero.style
 	var diving=move.name=="Dive"
 	if not diving and (t<move.beat-.22 or t>move.beat+.255):return
-	if diving and t<.99:return
+	if diving and t<.37:return
 	var tint=[Color("ffcc87"),Color("d2e6f2"),Color("ec532c")][idx]
 	for hand in 2:
 		if hand!=move.hand and not hero.motion.dual:continue
 		var points=move.sample(hero,hand)
-		fx.trail(str(swing_id,"/",hand),points,tint,.155 if heavy else .105)
+		if hero.aerial:
+			var life=.089 if diving else (.112 if move.name=="A3" else .079)
+			fx.arc(str(swing_id,"/",hand),points,Color("fae1ba") if diving else Color("bee0ec"),life)
+		else:fx.trail(str(swing_id,"/",hand),points,tint,.155 if heavy else .105)
+		if diving and t<.65 and not landing:continue
 		if not move.spec.is_empty():
 			if not diving and (move.frame(t)<move.spec[1] or move.frame(t)>move.spec[2]):continue
 		elif t<move.beat-.048 or t>move.beat+.138:continue
@@ -841,6 +844,8 @@ func do_hit(point):
 	shove=move.push*hero.facing*(.19 if armored else 1.)
 	if lift and not armored and not dummy:launch=2.96 if hero.style==2 else 2.13
 	if heavy and not armored:launch=-4.2
+	if move.name in ["A1","A2","A3","Dive"]:
+		flight.connect_hit(self,armored)
 	chain+=1
 	chain_time=1.39
 	foe.body.hurt_light=.37 if force else .21
@@ -848,7 +853,13 @@ func do_hit(point):
 	fx.split(center,hero.facing,force)
 	impact(center,GOLD,move.stop,.101 if force else .044)
 	pulse=Vector3(hero.facing*.061,.073 if lift else -.041,.57 if heavy else .193)
-	play("slam" if force else ("hit_b" if move.index==1 else "hit"),-5)
+	if move.name in ["A1","A2","A3"]:
+		pulse=Vector3(hero.facing*.039,.048 if move.name!="A3" else -.056,.151 if move.name!="A3" else .34)
+	if move.name=="Dive":pulse=Vector3(0.,-.086,.36)
+	if move.name in ["A1","A2","A3"]:play("sky_hit"+move.name.right(1),-5)
+	elif move.name=="Dive":
+		if move.damage==32:play("sky_break",-5)
+	else:play("slam" if force else ("hit_b" if move.index==1 else "hit"),-5)
 	ui.number(center,start_hp-foe.hp)
 	if foe.hp<=0:die()
 
@@ -899,7 +910,9 @@ func play_enemy(dt):
 	if not active or climbing or (wave==2 and not upper) or (wave==1 and hero.position.x<7.):
 		return
 	if foe.state in ["wind","strike"]:attack_tick+=dt*60.
-	if foe.state!="fall":advance_reaction(dt)
+	if foe.state!="fall":
+		advance_reaction(dt)
+		flight.reaction(self,body,dt)
 	if foe.state=="dummy":
 		knock=maxf(0.,knock-dt)
 		body.pose="hurt" if knock>0. else "idle"
@@ -915,7 +928,7 @@ func play_enemy(dt):
 			if recoil>0:
 				recoil-=dt
 				body.pose="hurt"
-				body.phase=1.-recoil/.22
+				body.phase=maxf(0.,1.-recoil/.22)
 				return
 			if distance()>1.74 and distance()<7.3:
 				body.pace=body.facing*(1.78+wave*.41)
@@ -1238,7 +1251,9 @@ func update_camera(dt):
 	var interest=clampf((foe.body.position.x-x)*.4,-1.71,1.71)
 	if climbing:interest=.42
 	if below:interest=0.
-	var target=Vector3(x+interest,y+2.44-maxf(0.,y-ground(x))*.48,10.13)
+	var height=maxf(0.,y-ground(x))
+	flight.camera_lift=lerpf(flight.camera_lift,height,1.-exp(-dt*11.))
+	var target=Vector3(x+interest,ground(x)+2.44+flight.camera_lift*.47,10.13+flight.camera_lift*.44)
 	if climbing:target.y=y+2.06
 	elif below:target.y=y+1.86
 	cam_base=cam_base.lerp(target,1.-exp(-dt*8.6))
@@ -1249,7 +1264,8 @@ func update_camera(dt):
 	if active and not below and mode!="cinema" and not climbing and (wave<2 or upper):
 		var duel=1.-smoothstep(2.6,4.3,distance())
 		var aim=(hero.position+foe.body.position)*.5+Vector3.UP*1.57
-		pos=pos.lerp(aim+Vector3(0,.535,8.95),duel*.84)
+		aim.y+=.46*(flight.camera_lift-height)-.34*maxf(0.,foe.body.position.y-ground(foe.body.position.x))
+		pos=pos.lerp(aim+Vector3(0,.535,8.95+.64*flight.camera_lift),duel*.84)
 		focus=focus.lerp(aim,duel*.84)
 	if mode in ["counter","brace"]:
 		var t=duration-remaining

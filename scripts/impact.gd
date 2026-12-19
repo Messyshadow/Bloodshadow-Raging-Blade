@@ -48,7 +48,19 @@ func ghost(actor):
 		m.global_transform=body.global_transform
 
 # Each ribbon is the swept surface of a real blade in world space.
-func trail(key,points,color,life):
+func arc(key,points,color,life):
+	# Interpolate a rigid edge around the moving hand instead of drawing
+	# a chord between two distant tip positions during the turn.
+	var start=points[1]-points[0]
+	var end=points[3]-points[2]
+	var n=clampi(ceili(start.angle_to(end)/.18),1,10)
+	for j in range(1,n+1):
+		var u=float(j)/n
+		var palm=points[0].lerp(points[2],u)
+		var edge=start.slerp(end,u)
+		trail(key,[palm,palm,palm+edge*.34,palm+edge],color,life,(1.-u)/60.,j==n)
+
+func trail(key,points,color,life,age=0.,flush=true):
 	var batch=null
 	for b in ribbons:
 		if b.key==key:batch=b
@@ -63,8 +75,8 @@ func trail(key,points,color,life):
 		add_child(n)
 		batch={"node":n,"key":key,"tail":[],"life":life}
 		ribbons.append(batch)
-	batch.tail.append([points[2],points[3],0.])
-	render(batch)
+	batch.tail.append([points[2],points[3],age])
+	if flush:render(batch)
 
 func render(batch):
 	var mesh=batch.node.mesh
@@ -106,6 +118,10 @@ func advance(dt):
 	for i in range(live.size()-1,-1,-1):
 		var s=live[i]
 		s.t-=dt
+		if s.has("surge"):
+			var p=1.-maxf(0.,s.t/s.span)
+			var radius=s.surge*(1.-pow(1.-p,3.))
+			s.node.scale=Vector3(.11+radius,.33,.11+radius)
 		if s.has("ring"):s.node.scale=Vector3.ONE*lerpf(.084,.795,1.-pow(maxf(0.,s.t/s.span),2.))
 		if s.t<=0:
 			s.node.queue_free()
@@ -180,3 +196,29 @@ func shock(at,color):
 	ring.scale=Vector3.ONE*.084
 	retain(ring,.149)
 	live.back().ring=true
+
+# Low, spreading rings of spray on the bridge. Only an actual landing calls this.
+func crash(at,strength):
+	for i in 2:
+		var crest=MeshInstance3D.new()
+		var rim=TorusMesh.new()
+		rim.inner_radius=.93 if i==0 else .98
+		rim.outer_radius=1.
+		rim.rings=48
+		rim.ring_segments=6
+		crest.mesh=rim
+		crest.position=at+Vector3.UP*(.06+.032*i)
+		crest.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		crest.material_override=unlit(Color(1.42,.81,.39,.84) if i==0 else Color(.76,.86,1.34,.83))
+		crest.scale=Vector3.ONE*.12
+		retain(crest,.22+.143*i)
+		live.back().surge=(1.44+.6*i)*strength
+	for i in 34:
+		var chip=MeshInstance3D.new()
+		chip.mesh=BoxMesh.new()
+		chip.mesh.size=Vector3(randf_range(.032,.149),.014,.016)
+		chip.material_override=unlit(Color(.84,1.24,1.59,.8) if i%4 else Color(1.95,.91,.43,.84))
+		chip.position=at+Vector3(randf_range(-.28,.28),.066,randf_range(-.25,.21))
+		var side=1 if i%2 else -1
+		var launch=Vector3(side*randf_range(2.64,9.),randf_range(1.25,5.1),randf_range(-1.,1.))
+		retain(chip,randf_range(.184,.354),launch*strength)
