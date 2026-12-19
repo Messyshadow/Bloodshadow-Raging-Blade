@@ -22,7 +22,7 @@ func stage(side,gap=1.91):
 	g.foe.body.facing=-side
 	g.foe.type="red"
 	g.active=true
-	g.enemy_state("wind",.87)
+	g.enemy_state("wind",.5)
 
 func run():
 	g=load("res://stage.tscn").instantiate()
@@ -37,7 +37,7 @@ func run():
 		for i in 122:
 			await physics_frame
 			if g.foe.state=="wind" and g.foe.t<.271:snap(prefix+"0")
-			if g.foe.state=="wind" and g.foe.t<.143 and g.mode=="idle":
+			if g.foe.state=="wind" and g.foe.t<.109 and g.mode=="idle":
 				g.events["evade"]=.15
 			if g.mode=="dodge":
 				var f=g.Slide.frame(g.dodge_age)
@@ -48,8 +48,8 @@ func run():
 			elif g.evades and not recovered:
 				recovered=true
 				check(g.hp==100 and g.evades==1 and ghost,"perfect dodge and ghost "+prefix)
-				check(depth>.52 and g.hero.position.z==0. and g.hero.facing==-side and g.direction()==-side,"side swap "+prefix)
-				check(absf(absf(g.hero.position.x-g.slide.start_x)-3.55)<.001,"3.55 m "+prefix)
+				check(depth>.48 and g.hero.position.z==0. and g.hero.facing==-side and g.direction()==-side,"side swap "+prefix)
+				check(absf(absf(g.hero.position.x-g.slide.start_x)-3.0)<.001,"3.0 m "+prefix)
 			if recovered and i>99:snap(prefix+"5")
 		check(recovered,"completed "+prefix)
 	check(pictures.size()==12,"two full storyboards")

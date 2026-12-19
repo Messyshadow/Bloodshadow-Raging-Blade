@@ -40,3 +40,7 @@ mono_crash.*.json
 *.exp
 *.lib
 *.pdb
+!/qa/v3.gd
+!/qa/polish.gd
+!/qa/bake.gd
+!/qa/reel.gd

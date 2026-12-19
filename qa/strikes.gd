@@ -29,7 +29,8 @@ func test():
 					g.hero.facing=side
 					g.combo=i%3
 					g.combo_timeout=1.
-					g.events["heavy" if i==3 else "light"]=.15
+					if style==1 and i in [1,2]:g.start_move("L2" if i==1 else "L3")
+					else:g.events["heavy" if i==3 else "light"]=.15
 					await physics_frame
 					var receipts=0
 					var last=g.foe.hp

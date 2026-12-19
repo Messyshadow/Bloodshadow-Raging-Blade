@@ -17,7 +17,19 @@ const DROP=[.64,-.29,.08,-.48,-.08,-.62,.362,.25]
 const SPIN=[-.44,.02,.38,.03,2.56,-.11,.24,-1.5]
 const SWEEP=[.61,-.11,.02,.01,.0,-.26,.212,.14]
 const DRAG=[-.29,-.42,.31,-.43,2.69,-.24,.18,-.51]
+const CHEST=[.81,.129,.081,.07,-.09,-.36,.159,.29]
+const WAIST=[.79,-.084,.113,-.07,.016,-.43,.209,.34]
+const SCYTHE=[.78,-.163,.19,.402,-.373,-.391,.189,.334]
+const AIR_CUT=[.722,-.302,.107,-.61,-.03,-.491,.183,.32]
 const POSES={
+	"L1":[HIGH,CHEST,DOWN],"L2":[DRAW,WAIST,THROUGH],"L3":[LOW,SWEEP,UP],
+	"H1":[GRAND,CHEST,DOWN],"H2":[LOW,SWEEP,UP],
+	"M2":[HIGH,CHEST,DROP],"M3":[DRAW,WAIST,THROUGH],
+	"M4":[[.053,-.241,.632,-.74,1.32,-.17,.275,-.26],SCYTHE,THROUGH],
+	"Blue":[CHAMBER,CHEST,POINT],"Red":[DRAW,SWEEP,THROUGH],
+	"A1":[LOW,[.68,-.223,.086,-.31,.09,-.21,.117,.1],UP],
+	"A2":[DRAW,AIR_CUT,THROUGH],"A3":[HIGH,AIR_CUT,DOWN],
+	"Dive":[GRAND,LOW,DOWN],
 	"draw":[DRAW,POINT,DOWN],
 	"rise":[LOW,SWEEP,UP],
 	"pierce":[CHAMBER,[.97,-.051,.051,.048,-.036,-.56,.24,.26],[.91,-.1,.0,-.11,-.29,-.62,.26,.36]],
@@ -59,11 +71,24 @@ func sample(name,t,beat):
 func evaluate(name,t,beat,style):
 	key=sample(name,t,beat)
 	amount=smoothstep(0,beat*.51,t)*(1.-smoothstep(beat+.21,1.,t))
-	mirror=name=="reverse"
-	dual=style==1 and name in ["whirl","scissor","sever","bind"]
+	mirror=name in ["reverse","L2","A2","M3"]
+	dual=style==1 and name in ["whirl","scissor","sever","bind","H1","H2","M2","M4","Dive"]
 	offhand=style==2 or name in ["breaker","mountain"]
 	if dual:
 		secondary=sample("rise" if name=="scissor" else "cross",t,beat+.049)
+	if name in ["H1","H2","M2","M4"]:
+		secondary=sample(name,t,beat+.017)
+		if name=="M4":secondary[3]=-key[3]
+		if name=="H1" and t<.25:
+			key=mix_key(DRAG,GRAND,smoothstep(0.,.25,t))
+			secondary=key.duplicate()
+	if name=="Dive":
+		amount=1.
+		weight=1.
+		key=mix_key(GRAND,[.518,-.05,.18,-1.55,.07,-.884,.271,.2],smoothstep(.19,.89,t))
+		secondary=key.duplicate()
+		turn=0.
+		return
 	weight=smoothstep(.0,beat,t)*(1.-smoothstep(beat+.12,1.,t))
 	turn=0.
 	if name in ["wheel","whirl"]:

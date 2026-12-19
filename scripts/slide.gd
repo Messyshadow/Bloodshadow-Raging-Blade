@@ -2,7 +2,7 @@ extends RefCounted
 
 # One-based simulation frames. Slow motion stretches playback, never the windows.
 const SECONDS=.5
-const METRES=3.55
+const METRES=3.0
 const FIRST=4
 const LAST=18
 const CANCEL=23
@@ -54,7 +54,7 @@ func advance(g,on_floor):
 	var reach=METRES
 	if variant=="retreat":reach=3.03
 	elif variant=="sidestep":reach=0.
-	var x=start_x+dir*reach*smoothstep(1.,23.,f)
+	var x=start_x+dir*reach*smoothstep(1.,20.,f)
 	var before=h.position.x
 	g.move_x(x-before,true)
 	# Pass on the camera side of the opponent. Return to the combat plane
@@ -64,13 +64,13 @@ func advance(g,on_floor):
 	if variant=="sidestep":h.position.z=.92*weight
 	elif crossing:h.position.z=.66*weight*(1.-smoothstep(.54,1.61,g.distance()))
 	else:h.position.z=0.
-	if now>=16 and not turn_locked:
+	if now>=15 and not turn_locked:
 		turn_locked=true
 		turn=crossing and (g.foe.body.position.x-start_x)*dir<METRES-.05
-	if turn and now>=22:
+	if turn and now>=19:
 		turn=g.direction()!=dir
 		if turn:h.facing=-dir
-	h.slide_yaw=(PI if dir<0. else 0.)-dir*PI*smoothstep(16.,22.,f) if turn else (PI if dir<0. else 0.)
+	h.slide_yaw=(PI if dir<0. else 0.)-dir*PI*smoothstep(15.,19.,f) if turn else (PI if dir<0. else 0.)
 	h.phase=f/30.
 	h.pose=variant
 	if variant=="retreat":h.slide_yaw=PI if h.facing<0 else 0.
@@ -137,22 +137,3 @@ static func sample(keys,t):
 			for j in a.size():k.append(lerpf(a[j],b[j],u))
 			return k
 	return keys.back().duplicate()
-
-# Polearm is cocked across the back, swings through depth, then extends
-# parallel to the ground. The support hand follows the same shaft.
-const SWEEP=[
-	[-1.,-.26,.14,.185,1.15, .53,-.09,.193,.14,-.16],
-	[-.45,-.13,-.84,.224,1.47, .18,.076,.332,.38,2.94],
-	[-.215,-.18,-.72,.271,1.51, .153,.02,.378,.268,2.982],
-	[-.092,-.292,-.12,.25,1.52, .428,-.002,.37,.032,1.44],
-	[0.,-.444,.243,.225,1.57, .721,-.107,.121,-.118,-.07],
-	[.22,-.553,.43,.269,1.637, .778,-.127,.046,-.093,-.29],
-	[.54,-.456,.35,.26,1.54, .712,-.135,.077,-.09,-.27],
-	[1.,-.26,.14,.185,1.15, .53,-.09,.193,.14,-.16]
-]
-
-static func sweep_pose(phase):
-	var k=sample(SWEEP,phase)
-	var rot=Basis(Vector3.UP,-k[9])*Basis(Vector3.BACK,k[8])
-	var back=Vector3(k[5],k[6],k[7])-rot.x*.512
-	return [k[1],k[2],k[3],k[4],k[5],k[6],k[7],k[8],k[9],back.x,back.y,back.z,k[8],k[9]]

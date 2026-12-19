@@ -178,14 +178,14 @@ func setup():
 		sun.directional_shadow_max_distance=28
 		add_child(sun)
 	# Three depths of architecture, with clear gaps around the dueling spaces.
-	for i in range(-3,5):
+	for i in range(-3,7):
 		prop("Spires",i*21,-10+sin(i)*2,-34,1.05)
 	for x in [-18.,-4.,11.,22.,38.,55.]:
 		var h=clampf((x-7.)*.24,0.,5.)
 		prop("Pagoda",x,h-4.6,-32-2.*sin(x),1.26+.31*cos(x)).rotation.y=.32
-	for i in range(-2,5):
+	for i in range(-2,8):
 		var x=i*12.+5.35
-		var h=clampf((x-6.)*.22,0.,5.)
+		var h=clampf((x-6.)*.22,0.,7.4)
 		var top=h+3.36+cos(i*3.)*1.26
 		prop("Crag",x,top,-18.,1.37).rotation.y=i*.49
 		prop("Crag",x+1.3,top+.84,-24.,1.44)
@@ -274,6 +274,7 @@ func setup():
 		glow(Vector3(x,-4.14,.9),Color("ff9438"),1.47,3.77)
 	stash=prop("Shrine",6.8,-5.35,-.57,.8)
 	glow(Vector3(6.8,-4.22,0),Color("77dcff"),2.6,2.14)
+	east_bridge(wear)
 	prop("Ladder",18.47,2,-.43)
 	glow(Vector3(18.4,4,.25),Color("ffa753"),2.,3.5)
 	for at in [Vector2(-5.6,0),Vector2(3.88,0),Vector2(10.06,2),Vector2(16.82,2),Vector2(21,5.4),Vector2(30.63,5.4)]:
@@ -292,7 +293,7 @@ func reset():
 	native=ClassDB.class_exists("FoundryPhysics") and ClassDB.class_call_static("FoundryPhysics","reset_world").x>0
 	if not native:push_warning("PhysX unavailable, using break effects only")
 	if native:
-		for a in [Vector3(-1,-.5,6),Vector3(15,1.5,6),Vector3(27,4.9,8)]:
+		for a in [Vector3(-1,-.5,6),Vector3(15,1.5,6),Vector3(27,4.9,8),Vector3(57,6.9,18)]:
 			ClassDB.class_call_static("FoundryPhysics","add_floor",Vector3(a.x,a.y,0),Vector3(a.z,.5,2.16))
 
 func break_at(pos,dir,reach):
@@ -373,3 +374,37 @@ func ravine(at,wear,width):
 	mat.set_shader_parameter("spray",wear)
 	cascade.material_override=mat
 	cascade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func east_bridge(wear):
+	prop("Stairs",35,5.4,0)
+	for i in 9:
+		var x=41.+4.*i
+		prop("Quay",x,7.4,0)
+		prop("Ivy",x,7.36,2.05)
+		prop("Parapet",x,7.4,-1.82)
+		prop("Vault",x,2.05,1.32)
+		lantern(x-.78,4.61,1.82,.55)
+		if i%3==0:
+			prop("Shrine",x,7.4,-1.31,.72)
+			prop("Reeds",x+.69,7.4,1.8,.74)
+			boxes.append(prop("Crate",x-.66,7.4,.12))
+			glow(Vector3(x,8.46,-1.),Color("ff7728"),1.74,3.21)
+	for x in [39.7,51.,62.1,75.1]:
+		prop("Maple",x,6.84,-4.83,1.11).rotation.y=.86*x
+		prop("House",x,5.45,-8.4,1.27)
+		prop("Crag",x,5.33,-8.41,1.38)
+		prop("Pennant",x-.85,11.84,-2.08,.84)
+		for side in [-1.,1.]:
+			prop("Chain",x+side*1.64,10.21,-2.35,1.34)
+			prop("Keep",x+side*2.84,3.07,-11.3,.98)
+			lantern(x+side*2.14,10.07,-4.68,.68)
+		cable(Vector3(x-4.,12.73,-2.62),Vector3(x+4.,12.73,-2.62),.88)
+		var mist=particles(Vector3(x,7.75,-4.),21,6.,Vector3(4.8,.4,1.),Vector3(.64,.09,.1),12.,Color(.52,.64,.72,.139),Vector2(8.7,2.17))
+		fog_texture(mist)
+	for x in [42.1,59.2,60.4,70.7]:
+		ravine(Vector3(x,12.72,-11.85),wear,1.77)
+		steam(Vector3(x,6.62,-8.5))
+	for x in [37.,63.,74.]:
+		prop("Gate",x,7.36,-4.77,1.02)
+		for side in [-1.,1.]:lantern(x+side*1.7,10.88,-4.13,.84)
+		inscription("听 瀑 台" if x<60. else "镇 关 楼",Vector3(x,12.16,-4.32),.431,Color("ceae7b"))

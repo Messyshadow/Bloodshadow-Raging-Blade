@@ -36,8 +36,11 @@ var entry_rot=[]
 var arm_chain=[]
 var mantle=[]
 const Slide=preload("res://scripts/slide.gd")
+const Polearm=preload("res://scripts/polearm.gd")
 var slide_yaw=0.
 var recovering=false
+var aerial=false
+var braking=0.
 var form=[]
 var disarmed=false
 var torso_state=Vector3.ZERO
@@ -109,7 +112,7 @@ func equip(w):
 		swords[1].mesh = library["Hook"]
 
 func animate(dt):
-	var stance=form
+	var stance=[] if pose in ["parry","rebound"] else form
 	var feet=[]
 	var glide=0.
 	if Slide.FORMS.has(pose):
@@ -124,7 +127,16 @@ func animate(dt):
 			stance[9]=off.x
 			stance[10]=off.y
 			stance[11]=off.z
-	elif pose=="sweep":stance=Slide.sweep_pose(phase)
+	elif pose=="parry":
+		var start=[-.28,.13,.283,1.44,.71,.054,.091,2.03,.36,.344,.03,-.107,.68,.27]
+		var lift=[.076,-.18,.155,1.35,.383,.526,.124,1.05,-.26,.49,.444,-.118,.68,.19]
+		var finish=[-.31,.07,.224,1.26,.625,.05,.161,1.94,.22,.333,.066,-.138,.67,.14]
+		var u=phase/.48
+		for j in 14:stance.append(lerpf(start[j],lift[j],smoothstep(0.,1.,u)) if u<=1. else lerpf(lift[j],finish[j],smoothstep(.48,1.,phase)))
+	elif pose=="rebound":
+		var k=Polearm.sample(Polearm.REBOUND,phase)
+		stance=Polearm.grip(k)
+	elif pose in ["sweep","cleave"]:stance=Polearm.pose(self)
 	clock += dt
 	var action=technique if pose=="slash" else pose
 	if last_action!=action or dt<=0:
@@ -219,10 +231,20 @@ func animate(dt):
 			dip = .33 if pose!="hurt" else .12
 			blade = -.49
 			if pose=="fall":
-				lean = -1.2*t
-				dip = .42*t
-				rotation.z = -1.42*t*facing
-				position.y += .16*t
+				# Fold at the hips, then roll back onto the shoulder. Local Z already follows facing.
+				lean = -.54*sin(PI*t)+.095*t
+				dip = .36*sin(PI*t)+.097*t
+				step = lerpf(step,.52,t)
+				rotation.z = 1.448*smoothstep(.14,.87,t)
+				position.y += (.24*t+.061*sin(PI*t))*scale.y
+		"land":
+			dip=.465-.291*smoothstep(.08,.98,t)
+			step=1.47-.32*t
+			lean=-.68+.356*t
+			arm=.75
+			blade=-1.07+.69*t
+			rear=.34
+			alt=-1.91-.73*t
 		"air":
 			step = .79
 			lean = -.18
@@ -238,7 +260,9 @@ func animate(dt):
 			back = .54
 			step = .03
 			dip = .095
-	var stairs = position.x>4.79 and position.x<9.14 and position.y>=0. and position.y<2.1 and pose!="air"
+	var rise=5.4 if position.x>30 else 0.
+	var foot_x=position.x-(30. if rise>0 else 0.)
+	var stairs=foot_x>4.79 and foot_x<9.14 and position.y>=rise and position.y<rise+2.1 and pose!="air"
 	if stairs:
 		dip+=.025
 		if pose=="idle":
@@ -261,6 +285,8 @@ func animate(dt):
 	var blend=1. if dt==0. else 1.-exp(-dt*(48. if striking or pose in ["hurt","fall","deflect"] else 19.))
 	if not stance.is_empty():blend=1.
 	torso_state=torso_state.lerp(Vector3(lean,twist,dip),blend)
+	var shift_x=stance[14] if stance.size()>14 else 0.
+	trunk.position.x=shift_x if stance.size()>14 else move_toward(trunk.position.x,0.,dt*1.8) if dt>0 else 0.
 	trunk.position.y=.965-torso_state.z
 	if pose=="retreat":trunk.position.y+=.132*sin(PI*clampf((phase*30.-5.)/14.,0.,1.))
 	dip=torso_state.z
@@ -283,21 +309,25 @@ func animate(dt):
 		if pose=="climb":
 			lift=.17+.156*sin(stride)*side
 			aim=.14
-		if pose=="air":
-			lift=.27 if i==0 else .08
+		if pose=="air" or (striking and aerial):
+			lift=(.367 if i==0 else .185)*(1.-braking if striking and technique=="Dive" else 1.)
 		if pose=="air_step":lift=.34 if i==0 else .17
 		var offset=aim*.389 if feet.is_empty() else feet[i]
 		lift+=glide*(.023 if i==0 else .059)
+		if guard:
+			offset-=trunk.position.x
+			if stance.size()>15 and i==0:lift+=stance[15]
 		if stairs:
-			var contact=position.x+facing*offset+.089
+			var contact=foot_x+facing*offset+.089
 			var height=clampf(ceilf((contact-5.)*3.)/6.,0.,2.)
-			lift+=(height-position.y)/scale.y
+			lift+=(height+rise-position.y)/scale.y
 		var drop=.867-dip-lift
 		if absf(drop)<.867:
 			var max_step=sqrt(.867*.867-drop*drop)
 			offset=clampf(offset,-max_step,max_step)
 		var dist=clampf(Vector2(offset,drop).length(),.132,.8669)
 		var bend=acos(clampf((dist*dist+.445*.445-.422*.422)/(.89*dist),-1,1))
+		hips[i].position.x=trunk.position.x
 		hips[i].position.y = trunk.position.y
 		hips[i].rotation.z = atan2(offset,drop)+bend
 		knees[i].rotation.z = -acos(clampf((dist*dist-.445*.445-.422*.422)/(2*.445*.422),-1,1))
@@ -314,6 +344,16 @@ func animate(dt):
 		for i in 2:
 			var j=4+i*5
 			var goal=Vector3(stance[j],trunk.position.y+.355+stance[j+1],stance[j+2])
+			if stance.size()>14:
+				goal.x+=trunk.position.x
+				var shaft=Basis(Vector3.UP,-stance[8])*Basis(Vector3.BACK,stance[7])
+				var lead=goal+shaft.x*(.512*i)
+				# Keep both grips attached to one shaft even at full extension.
+				for attempt in 3:
+					for hand in 2:
+						var anchor=trunk.transform*arms[hand].position+shaft.x*(.512*hand)
+						lead=anchor+(lead-anchor).limit_length(.659)
+				goal=lead-shaft.x*(.512*i)
 			motion.reach(self,i,goal,Basis(Vector3.UP,-stance[j+4])*Basis(Vector3.BACK,stance[j+3]),1.)
 		swords[0].visible=not disarmed
 	elif striking:
@@ -390,6 +430,7 @@ func animate(dt):
 		for k in 17:
 			var f = k/16.
 			var p = Vector3(-f*(.94-.26*j+.38*run+(.35*motion.weight if striking else 0.)),f*(.155*sin(clock*5-f*7+j)-.22+.23*run-.13*j),.082*sin(clock*4+f*6)*f)
+			if striking and technique=="Dive":p=trunk.basis.inverse()*Vector3(-.31*f,.96*f,.062*sin(f*9.))
 			if glide>0.:
 				var wind=Vector3(-f*(1.26-.23*j),f*(.172+.121*sin(clock*8-f*8+j)),p.z)
 				p=p.lerp(trunk.basis.inverse()*wind,glide)

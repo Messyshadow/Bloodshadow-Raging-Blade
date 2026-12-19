@@ -26,7 +26,8 @@ func start():
 		g.hero.position.x=-1.19
 		g.active=true
 		g.foe.type="blue" if perfect else "plain"
-		g.enemy_state("wind",.77)
+		g.legacy=true
+		g.enemy_state("wind",.4 if perfect else .77)
 		var spread=0.
 		var frozen=0
 		var height=0.
@@ -36,7 +37,7 @@ func start():
 				if g.foe.t<.289 and not perfect:
 					snap("guard0")
 					Input.action_press("guard")
-				if g.foe.t<.162 and perfect and g.guard_age>1.:g.events["guard"]=.149
+				if g.foe.t<.079 and perfect and g.guard_age>1.:g.events["guard"]=.149
 				if g.foe.t<.044 and not perfect:snap("guard1")
 			if g.mode=="brace":
 				if g.freeze>0:frozen+=1
@@ -57,7 +58,7 @@ func start():
 		if perfect:
 			check(g.foe.hp==77 and g.parries==1 and height>.69 and g.foe.body.swords[0].visible,"riposte damages twice, launches, lands and returns weapon")
 		else:
-			check(frozen==5 and spread>.72 and spread<.74 and g.energy==75 and g.hp==100,"5 frames of hitstop and 73cm backslide")
+			check(frozen==4 and spread>.69 and spread<.71 and g.energy==75 and g.hp==100,"4 frames of hitstop and 70cm backslide")
 		Input.action_release("guard")
 	g.restart()
 	g.next_wave()

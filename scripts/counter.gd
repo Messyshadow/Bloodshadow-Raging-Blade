@@ -15,8 +15,8 @@ const FLUNG=[.445,-.39,.186,1.42, -.352,.344,.423,.21,0., .44,.239,-.384,.79,0.]
 const CRUSH=[-.56,.411,.297,1.42, .415,-.291,.308,.14,0., .349,-.318,-.271,.0,.0]
 const AIR=[.373,-.28,.13,.67, -.261,.226,.478,.13,0., .46,.202,-.361,.0,.0]
 const KNEEL=[-.627,.3,.502,1.17, .584,.063,.14,1.54,.0, .179,-.434,-.216,.0,.0]
-const HERO_KEYS=[[0.,CROSS],[.066,CROSS],[.284,RISE],[.54,LOAD],[.613,LOAD],[.77,THRUST],[.847,THRUST],[.995,SWEEP],[1.17,LIFT],[1.31,RISE],[1.62,FINISH]]
-const FOE_KEYS=[[0.,LOCK],[.08,LOCK],[.38,FLUNG],[.748,FLUNG],[.854,CRUSH],[1.087,CRUSH],[1.264,AIR],[1.45,AIR],[1.61,KNEEL]]
+const HERO_KEYS=[[0.,CROSS],[.284,RISE],[.54,LOAD],[.613,LOAD],[.77,THRUST],[.847,THRUST],[.995,SWEEP],[1.17,LIFT],[1.31,RISE],[1.62,FINISH]]
+const FOE_KEYS=[[0.,LOCK],[.38,FLUNG],[.738,[.25,-.16,.218,1.38,-.251,.142,.39,.11,0.,.41,.139,-.293,.36,0.]],[.854,CRUSH],[1.077,[-.42,.312,.36,1.54,.35,-.34,.33,.14,0.,.28,-.35,-.279,.0,.0]],[1.264,AIR],[1.45,AIR],[1.61,KNEEL]]
 const BLOCK_KEYS=[[0.,CROSS],[.085,RECOIL],[.157,RECOIL],[.25,SET]]
 var origin:Vector3
 var anchor:Vector3
@@ -60,20 +60,21 @@ func start(g,perfect):
 	anchor=g.foe.body.position
 	axis=Vector3.RIGHT*g.direction()
 	beat=0
-	slide=.97 if g.foe.type=="blue" else .73
+	slide=.7
 	advance(g,0.)
 	g.hero.animate(0)
 	g.foe.body.animate(0)
 	var blade=g.hero.swords[0]
 	var impact=blade.to_global(Vector3(.279,.006,0))
 	g.fx.burst(impact,Color(2.6,1.33,.55),35)
-	g.impact(impact,g.GOLD,.079,.124)
+	g.impact(impact,g.GOLD,.0666,.109)
 	g.shake_time=.12
 	if not perfect:
 		g.play("skid",-9)
 	if perfect:
 		g.fx.burst(impact,g.BLUE,15)
-		g.slow=.146
+		g.slow=.044
+		g.fx.shock(impact,g.BLUE)
 		weapon=MeshInstance3D.new()
 		weapon.mesh=g.stage.meshes.Glaive
 		g.add_child(weapon)
@@ -108,7 +109,7 @@ func advance(g,dt):
 	g.guard_age+=dt
 	if g.mode=="brace":
 		h.form=interpolate(BLOCK_KEYS,t)
-		e.form=LOCK
+		e.form=LOCK+[.109*(1.-smoothstep(.0,.23,t)),0.]
 		var prev=h.position.x
 		var x=origin.x-axis.x*slide*(1.-pow(1.-smoothstep(.013,.249,t),1.64))
 		g.move_x(x-prev,true)
@@ -120,15 +121,17 @@ func advance(g,dt):
 	else:
 		h.form=interpolate(HERO_KEYS,t)
 		e.form=interpolate(FOE_KEYS,t)
+		if t<.067:e.form.append_array([.109*(1.-smoothstep(0.,.067,t)),0.])
 		var push=smoothstep(.09,.414,t)
 		var lift=clampf((t-1.135)/.451,0.,1.)
-		e.position.x=clampf(anchor.x+axis.x*(.535*push+.18*smoothstep(.783,.964,t)+.294*lift),[-6.,7.,19.65][g.wave],[4.51,18.,32.71][g.wave])
+		e.position.x=clampf(anchor.x+axis.x*(.535*push+.18*smoothstep(.783,.964,t)+.294*lift),g.LEFT[g.wave],g.RIGHT[g.wave])
 		e.position.y=g.ground(e.position.x)+2.89*lift*(1.-lift)
 		var rush=smoothstep(.571,.771,t)
 		var gap=lerpf(1.39,1.136,smoothstep(.867,1.148,t))+.395*smoothstep(1.31,1.67,t)
 		var x=lerpf(origin.x-.151*axis.x*push,e.position.x-axis.x*gap,rush)
 		g.move_x(x-h.position.x,true)
-		var spin=clampf((t-.083)/1.491,0.,1.)
+		if t<.067:release=e.swords[0].global_transform
+		var spin=clampf((t-.067)/1.507,0.,1.)
 		if spin>0.:
 			e.disarmed=true
 			weapon.show()
@@ -172,7 +175,7 @@ func advance(g,dt):
 
 func trail(g):
 	var t=g.duration-g.remaining
-	if t<.075 or (t>.31 and t<.615) or (t>.806 and t<.963) or t>1.344:return
+	if t<.022 or (t>.31 and t<.615) or (t>.806 and t<.963) or t>1.344:return
 	for j in 2:
 		var s=g.hero.swords[j]
 		var p=s.global_position

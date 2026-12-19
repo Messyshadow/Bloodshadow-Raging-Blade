@@ -10,6 +10,8 @@ const BOOK = [
 	 ["wheel",.646,.53,.69,35,39,.093,.69],["mountain",.845,.618,.87,52,66,.137,1.17]]
 ]
 const LENGTH = [1.19,.905,1.4]
+var rows=preload("res://assets/combat.tres").rows
+var spec=[]
 var name=""
 var seconds=0.
 var beat=0.
@@ -28,6 +30,7 @@ var strong=false
 var index=0
 
 func begin(style,cut):
+	spec=[]
 	var row=BOOK[style][cut]
 	name=row[0]
 	seconds=row[1]
@@ -46,10 +49,34 @@ func begin(style,cut):
 	touched.clear()
 	paths.clear()
 
+func sequence(key):
+	begin(1,0)
+	spec=rows[key]
+	name=key
+	seconds=spec[0]/60.
+	beat=(spec[1]-1.)/spec[0]
+	damage=spec[6]
+	stop=spec[7]/60.-.00001
+	travel=spec[8]
+	push=spec[9]
+	strong=key in ["H1","H2","M2","M4","Dive"]
+	poise=31 if strong else 12
+	hand=1 if key in ["L2","A2","M3"] else 0
+	index=2 if key in ["L3","A3","M4"] else (3 if strong else hand)
+
+func frame(phase):
+	return floori(phase*seconds*60.+.0001)+1
+
+func branch(phase,input):
+	var f=frame(phase)
+	if spec.is_empty() or f<spec[3] or f>spec[4]:return ""
+	return spec[11 if input=="light" else 12]
+
 func can_chain(phase):
 	return phase>beat+(.195 if strong else .252)
 
 func step_at(t):
+	if not spec.is_empty():return travel*smoothstep(0.,float(spec[2]-1)/spec[0],t)
 	var drive=smoothstep(beat-.21,beat+.085,t)
 	return travel*drive-(.155 if strong else .044)*sin(PI*smoothstep(.0,beat,t))
 

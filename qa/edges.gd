@@ -24,9 +24,9 @@ func run():
 	g.guard_age=.215
 	g.guarding=true
 	g.resolve_attack()
-	check(g.hp==100 and g.parries==0 and g.energy==70,"early blue block drains stamina")
+	check(g.hp==100 and g.parries==0 and g.energy==75,"early blue block drains stamina")
 	setup("blue")
-	g.guard_age=.2
+	g.guard_age=.08
 	g.resolve_attack()
 	check(g.parries==1 and g.foe.state=="stun","timed blue block breaks guard")
 	setup("red")
@@ -36,7 +36,7 @@ func run():
 	check(g.hp<100 and g.parries==0,"red pierces block")
 	setup("red")
 	g.mode="dodge"
-	g.dodge_age=.225
+	g.dodge_age=.095
 	g.resolve_attack()
 	check(g.evades==1 and g.hp==100 and g.foe.state=="stun","timed evade breaks guard")
 	setup("plain")

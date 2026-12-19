@@ -75,10 +75,10 @@ func diamond(x,y,r,c):
 	draw_colored_polygon([Vector2(x,y-r),Vector2(x+r,y),Vector2(x,y+r),Vector2(x-r,y)],c)
 
 func map_point(x,y):
-	return Vector2(1322.+(x+7.)*5.89,83.-y*8.3)
+	return Vector2(1269.+(x+7.)*3.73,91.-y*6.44)
 
 func minimap(g):
-	var rooms=[[-7,0,5,0],[5,0,9,2],[9,2,18.47,2],[18.47,2,19.35,5.4],[19.35,5.4,33.4,5.4]]
+	var rooms=[[-7,0,5,0],[5,0,9,2],[9,2,18.47,2],[18.47,2,19.35,5.4],[19.35,5.4,35.,5.4],[35.,5.4,39.,7.4],[39.,7.4,50.5,7.4],[50.5,7.4,62.3,7.4],[62.3,7.4,73.,7.4]]
 	if g.secret_seen:rooms.append_array([[2.9,0,2.9,-5.35],[2.9,-5.35,10.7,-5.35],[10.7,-5.35,10.7,2]])
 	for r in rooms:
 		var a=map_point(r[0],r[1])
@@ -134,7 +134,7 @@ func _draw():
 	if flare>0:draw_rect(all,Color(flash,flare))
 	if damage>0:draw_rect(all,Color(.64,.015,.01,.23*damage))
 	if g.mode=="cinema":
-		var t=g.duration-g.remaining
+		var t=(g.duration-g.remaining)*1.216
 		var h=92.*smoothstep(0,.31,t)*(1.-smoothstep(2.5,3.02,t))
 		draw_rect(Rect2(0,0,1600,h),Color.BLACK)
 		draw_rect(Rect2(0,900-h,1600,h),Color.BLACK)
@@ -166,7 +166,7 @@ func _draw():
 		p.x=clampf(p.x,160,1440)
 		p.y=maxf(p.y,166)
 		txt(g.NAMES[g.wave],p.x,p.y-15,24,CREAM,true)
-		bar(p.x-95,p.y,190,8,float(e.hp)/e.max,FIRE)
+		bar(p.x-95,p.y,190,8,float(e.hp)/(100 if g.training else e.max),FIRE)
 		bar(p.x-96,p.y+15,185,4,e.armor/100.,GOLD)
 		if g.ready_kill():
 			txt(("B  处决" if pad else "F  处决") if g.close_kill() else "靠近处决",p.x,p.y-62,36,GOLD,true)
@@ -174,14 +174,22 @@ func _draw():
 			var blue=e.type=="blue"
 			var ink=g.BLUE if blue else g.RED
 			var key=("LB" if pad else "右键") if blue else ("RB" if pad else "Shift")
-			var at=screen(e.body.position+Vector3.UP*1.53) if blue else p+Vector2(0,-110)
-			if not blue:at.y=maxf(88,at.y)
-			var r=49+69*e.t/e.span
-			draw_circle(at,48,Color(.014,.024,.03,.67))
+			var at=p+Vector2(0,-109)
+			at.y=maxf(88,at.y)
+			var point=e.body.swords[0].to_global(Vector3(1.07,.09,0.))
+			var center=screen(point)
+			var radius=48.+22.*e.t/e.span
+			if blue:draw_arc(center,radius,0,TAU,64,Color(ink,.86),2.6,true)
+			else:
+				var tri=PackedVector2Array()
+				for n in 4:tri.append(center+Vector2.UP.rotated(n*TAU/3.)*radius)
+				draw_polyline(tri,Color(ink,.92),3.,true)
+			var r=38+47*e.t/e.span
+			draw_circle(at,37,Color(.014,.024,.03,.67))
 			draw_arc(at,r,0,TAU,64,ink,4,true)
-			draw_arc(at,49,0,TAU,64,Color(ink,.68),2,true)
-			txt("反" if blue else "闪",at.x,at.y+18,57,ink,true)
-			txt(key,p.x if blue else at.x+107,p.y-59 if blue else at.y+9,30,ink,true,sans)
+			draw_arc(at,38,0,TAU,64,Color(ink,.68),2,true)
+			txt("反" if blue else "闪",at.x,at.y+14,43,ink,true)
+			txt(key,at.x+96 if at.x<1320 else at.x-96,at.y+9,25,ink,true,sans)
 		elif e.state=="deflect":
 			txt("Y  破招" if pad else "F  破招",p.x,p.y-59,27,GOLD,true)
 		elif e.state=="stun":
@@ -210,6 +218,18 @@ func _draw():
 		txt("红光 · 闪避",928,820,24,Color("ff7663"),true)
 		diamond(800,811,5,GOLD)
 	if not g.active:txt("Start 暂停" if pad else "Esc 暂停",1432,859,17,GOLD,false,sans)
+	if g.training or g.stepping or g.debug_shapes:
+		draw_rect(Rect2(244,773,1112,112),DARK)
+		var label="训练 · "+str(g.drill) if g.training else "演武"
+		txt("%s   %s  F%d    敌 %s  F%d    HP %d    命中 %d    缓存 %s    停 %d" % [label,g.move.name if g.mode=="slash" else g.mode,1+floori((g.duration-g.remaining)*60.+.001),e.type,roundi(g.attack_tick),e.hp,g.hit_count,g.buffered,ceili(g.freeze*60)],800,811,20,CREAM,true,sans)
+		txt("F1 木桩   F2 普通   F3 蓝   F4 红   F5 重置   F6 定格   F7 单帧   F8 旧反击   F9 判定   R 返回",800,852,19,GOLD,true,sans)
+		if g.debug_shapes:
+			for actor in [g.hero,e.body]:
+				var a=screen(actor.position+Vector3.UP*.45)
+				var b=screen(actor.position+Vector3.UP*1.68*actor.scale.y)
+				draw_line(a,b,Color(.2,.86,1.,.19),113.*actor.scale.x,true)
+				for sword in actor.swords:
+					if sword.visible:draw_line(screen(sword.global_position),screen(sword.to_global(Vector3(1.35 if actor.guard else g.move.LENGTH[actor.style],.12,0))),GOLD,3,true)
 	if g.paused or g.ended!="":
 		draw_rect(all,Color(.005,.011,.023,.77))
 		if g.paused:

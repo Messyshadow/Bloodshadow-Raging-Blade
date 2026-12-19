@@ -2,10 +2,12 @@ extends Node3D
 
 var live=[]
 var ribbons=[]
+var edge_glow:MeshInstance3D
 var stroke=preload("res://assets/stroke.gdshader")
 
 
 func clear():
+	clear_charge()
 	for s in live:s.node.queue_free()
 	live.clear()
 	for r in ribbons:r.node.queue_free()
@@ -104,6 +106,7 @@ func advance(dt):
 	for i in range(live.size()-1,-1,-1):
 		var s=live[i]
 		s.t-=dt
+		if s.has("ring"):s.node.scale=Vector3.ONE*lerpf(.084,.795,1.-pow(maxf(0.,s.t/s.span),2.))
 		if s.t<=0:
 			s.node.queue_free()
 			live.remove_at(i)
@@ -135,3 +138,45 @@ func wake(at,side):
 		var v=Vector3(side*randf_range(.95,4.17),randf_range(1.38,3.74),randf_range(-1.,1.))
 		m.rotation.z=atan2(v.y,v.x)
 		retain(m,randf_range(.119,.282),v)
+
+
+func clear_charge():
+	if is_instance_valid(edge_glow):edge_glow.hide()
+
+# The luminous cutting edge follows the actual curved guandao mesh.
+func charge(blade,power,color):
+	if not is_instance_valid(edge_glow):
+		edge_glow=MeshInstance3D.new()
+		add_child(edge_glow)
+		edge_glow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mesh=ImmediateMesh.new()
+		edge_glow.mesh=mesh
+		edge_glow.material_override=unlit(color)
+		for side in [-1.,1.]:
+			mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+			for j in 29:
+				var u=j/28.
+				var mid=.34*u*u*u
+				var rim=.45*(.045+.144*pow(maxf(0,sin(PI*u)),.61))
+				for h in [-.025,.028]:
+					mesh.surface_add_vertex(Vector3(.52+.849*u,mid-rim+h,side*.034))
+			mesh.surface_end()
+	edge_glow.global_transform=blade.global_transform
+	edge_glow.material_override.albedo_color=Color(color,power*.92)
+	edge_glow.show()
+
+func shock(at,color):
+	var ring=MeshInstance3D.new()
+	var torus=TorusMesh.new()
+	torus.inner_radius=.97
+	torus.outer_radius=1.
+	torus.rings=56
+	torus.ring_segments=6
+	ring.mesh=torus
+	ring.material_override=unlit(color.lerp(Color.WHITE,.32))
+	ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.rotation.x=PI*.5
+	ring.position=at
+	ring.scale=Vector3.ONE*.084
+	retain(ring,.149)
+	live.back().ring=true
