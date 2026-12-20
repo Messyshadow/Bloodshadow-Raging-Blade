@@ -1,5 +1,7 @@
 extends Node3D
 
+const Elite=preload("res://scripts/elite.gd")
+var stealth=preload("res://scripts/stealth.gd").new()
 const Actor=preload("res://scripts/actor.gd")
 const Stage=preload("res://scripts/foundry.gd")
 const Overlay=preload("res://scripts/overlay.gd")
@@ -35,7 +37,7 @@ var muted=false
 var pair_test=false
 var blade_last=Transform3D.IDENTITY
 var trailing=false
-const WEAPONS=["寒鸦刀","断魂双刃","斩炉重刃"]
+const WEAPONS=["寒鸦刀","断魂双刀","斩马刀"]
 const RANGE=[2.04,1.63,2.39]
 var move=preload("res://scripts/moves.gd").new()
 var swing_id=0
@@ -68,6 +70,7 @@ var ended=""
 var paused=false
 var pad=false
 var pad_id=0
+var finish_from_pad=false
 var mode="idle"
 var remaining=0.
 var duration=0.
@@ -156,10 +159,11 @@ func _ready():
 	bind("leap",[KEY_SPACE],[JOY_BUTTON_A])
 	bind("switch",[KEY_1,KEY_Q],[JOY_BUTTON_DPAD_LEFT],MOUSE_BUTTON_WHEEL_UP)
 	bind("previous",[KEY_2],[JOY_BUTTON_DPAD_RIGHT],MOUSE_BUTTON_WHEEL_DOWN)
-	bind("heal",[KEY_3],[JOY_BUTTON_LEFT_STICK])
+	bind("heal",[KEY_3])
+	bind("sneak",[KEY_C],[JOY_BUTTON_LEFT_STICK])
 	bind("tonic",[KEY_4],[JOY_BUTTON_RIGHT_STICK])
 	bind("reset_demo",[KEY_R])
-	bind("skill",[KEY_C])
+	bind("skill",[KEY_U])
 	bind("art1",[KEY_Z])
 	bind("art2",[KEY_X])
 	add_child(stage)
@@ -177,7 +181,7 @@ func _ready():
 	add_child(layer)
 	layer.add_child(ui)
 	ui.game=self
-	for sound in ["hall","rain","clang","shift","guard","red","blue","end","step","heavy","evade","hit","hit_b","slam","wood","slice","step_b","step_c","step_d","land","draw","flick","iron_drop","disarm","skid","downcut","crosswind","parry","pass","bind_steel","unsheathe","finisher_wind","sheath","air1","air2","air3","dive","pound","spray","sky_hit1","sky_hit2","sky_hit3","sky_break"]:
+	for sound in ["hall","rain","clang","shift","guard","red","blue","end","step","heavy","evade","hit","hit_b","slam","wood","slice","step_b","step_c","step_d","land","draw","flick","iron_drop","disarm","skid","downcut","crosswind","parry","pass","bind_steel","unsheathe","finisher_wind","sheath","air1","air2","air3","dive","pound","spray","sky_hit1","sky_hit2","sky_hit3","sky_break","duel_ambush","duel_brace","duel_break","duel_crush","duel_moon","duel_spear","duel_spin"]:
 		volumes[sound]=load("res://assets/"+sound+".wav")
 	book.load_settings(self)
 	play("hall",-17,true)
@@ -209,8 +213,12 @@ func fade_cues(keys=[]):
 
 func restart():
 	book.display.hide()
+	finish_from_pad=false
 	arts.reset()
 	events.clear()
+	hero.crouching=false
+	hero.crouch=0.
+	stealth.sentry=null
 	hero.guard_line=0.
 	hero.step_phase=-1.
 	flight.camera_lift=0.
@@ -297,6 +305,7 @@ func clear_strings():
 func practice(kind):
 	restart()
 	training=true
+	arts.pure=100
 	debug_shapes=true
 	drill=kind
 	hero.position.x=-.66
@@ -348,9 +357,10 @@ func _input(event):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_M,KEY_F10,KEY_V,KEY_F11]:book.save_settings(self)
 	if event is InputEventMouseMotion:return
-	for action in ["heal","tonic","evade","guard","light","heavy","finish","leap","switch","previous","skill","art1","art2","reset_demo"]:
+	for action in ["sneak","heal","tonic","evade","guard","light","heavy","finish","leap","switch","previous","skill","art1","art2","reset_demo"]:
 		if event.is_action_pressed(action):
 			events[action]=.15
+			if action=="finish":finish_from_pad=event is InputEventJoypadButton
 
 func take(action):
 	return events.erase(action)
@@ -395,7 +405,11 @@ func _physics_process(real):
 	fx.advance(dt)
 	signal_lamp.light_energy=0.
 	fx.clear_charge()
-	if mode=="cinema":
+	for e in squad.active:
+		for id in e.cds:e.cds[id]=maxf(0.,e.cds[id]-dt)
+	if mode=="ambush":
+		stealth.advance(self,dt)
+	elif mode=="cinema":
 		if not foe.body.visible or (take("finish") and duration-remaining>.3):
 			fade_cues()
 			remaining=.001
@@ -408,7 +422,8 @@ func _physics_process(real):
 		counter.advance(self,dt)
 	else:
 		play_hero(dt)
-		if mode!="cinema" and not below:
+		if mode not in ["ambush","cinema"] and not below:
+			stealth.observe(self,dt)
 			squad.advance(self,dt)
 			play_enemy(dt)
 	explored=maxf(explored,hero.position.x)
@@ -422,7 +437,7 @@ func _physics_process(real):
 			slide.next_ghost=f+3
 	if hero.heel and hero.pose in ["idle","climb","block"] and absf(hero.pace)>.22:
 		foot_index=(foot_index+1)%4
-		play(["step","step_b","step_c","step_d"][foot_index],-26. if hero.pose=="block" else -22.4)
+		play(["step","step_b","step_c","step_d"][foot_index],-26. if hero.pose=="block" else (-38. if hero.crouching else -22.4))
 	foe.body.recovering=sweep_left<0. and foe.state=="stun"
 	foe.body.animate(dt)
 	if not foe.body.pose in ["cleave","sweep"]:trailing=false
@@ -448,11 +463,13 @@ func _physics_process(real):
 					fx.trail("cleave" if blue else "sweep",[handle,handle,mat*Vector3(.684,.01,0),mat*Vector3(1.35,.31,0)],energy_color,.093 if blue else .106)
 			blade_last=blade.global_transform
 			trailing=true
-	elif foe.state=="strike" and foe.body.phase<.655:
+	elif foe.state=="strike" and foe.body.pose!="elite" and foe.body.phase<.655:
 		var sword=foe.body.swords[0]
 		var p=sword.global_position
 		fx.trail("enemy", [p,p,p,sword.to_global(Vector3(1.21,.13,0))],RED if foe.type=="red" else BLUE if foe.type=="blue" else GOLD,.142)
-	if mode not in ["counter","brace","cinema"] and not below:enemy_sweep()
+	if mode not in ["counter","brace","cinema","ambush"] and not below:
+		if foe.skill>=0 and foe.state in ["wind","strike"]:Elite.sweep(self)
+		else:enemy_sweep()
 	follow_light.position=hero.position+Vector3(-.67,2.16,1.37)
 	update_camera(dt)
 
@@ -472,12 +489,26 @@ func distance():
 func direction():
 	return 1. if foe.body.position.x>=hero.position.x else -1.
 
-func ready_kill():
-	if training:return drill!="dummy" and foe.armor<=0. and foe.state=="stun" and foe.hp>0
-	return foe.hp>0 and foe.hp<=foe.max*.245 and foe.state!="fall"
+func ready_kill(e=null):
+	if e==null:e=foe
+	if training:return e==foe and drill!="dummy" and e.armor<=0. and e.state=="stun" and e.hp>0
+	if not e.body.visible or e.hp<=0 or e.state=="fall" or Elite.armored(e):return false
+	return e.hp<=e.max*.245 or (e.state=="stun" and e.armor<=0.)
+
+func execution_target():
+	if below or climbing or mode in ["cinema","ambush"]:return null
+	var best=null
+	var limit=1.5 if training else 2.29
+	for e in squad.active:
+		if not ready_kill(e) or absf(hero.position.y-e.body.position.y)>=1.1:continue
+		var dx=absf(hero.position.x-e.body.position.x)
+		if dx>limit:continue
+		limit=dx
+		best=e
+	return best
 
 func close_kill():
-	return not below and ready_kill() and distance()<=(1.5 if training else 2.29) and absf(hero.position.y-foe.body.position.y)<1.1
+	return execution_target()!=null
 
 func move_x(change,through=false):
 	var p=hero.position
@@ -493,9 +524,11 @@ func move_x(change,through=false):
 	hero.position.x=goal
 
 func action(state,span):
+	if state!="idle":hero.crouching=false
 	if state!="slash":arts.stop()
-	if mode=="blink":hero.step_phase=-1.
-	if mode=="blink":hero.position.z=0.
+	if mode=="blink":
+		hero.step_phase=-1.
+		hero.position.z=0.
 	if state!="slash" and flight.in_dive:
 		flight.in_dive=false
 		fade_cues(["dive"])
@@ -633,10 +666,24 @@ func play_hero(dt):
 		if events.has("finish") and maxf(absf(dx),absf(dy))>.22:
 			events.erase("finish")
 			events.blink=.15
+			events.erase("guard")
+	if arts.kind<0 and mode not in ["hurt","dodge"] and (mode!="bounce" or remaining<.087) and take("finish"):
+		if stealth.target(self):
+			stealth.begin(self)
+			return
+		var victim=execution_target()
+		if victim!=null:
+			if victim!=foe:squad.focus_execution(self,victim)
+			start_execution()
+			return
+		if finish_from_pad:events.evade=.15
+	if mode=="idle" and hero.crouching and (events.has("leap") or Input.is_action_pressed("guard")):hero.crouching=false
 	if not active and (absf(dx)>.1 or not events.is_empty() or absf(dy)>.1):
 		active=true
+	if take("sneak") and mode=="idle" and not climbing and hero.position.y<=ground(hero.position.x)+.04:
+		hero.crouching=not hero.crouching
 	if mode=="idle" and not climbing and not events.has("evade") and not events.has("blink"):supplies_and_passage(0. if Input.is_action_pressed("guard") else dy)
-	if not climbing and not Input.is_action_pressed("guard") and wave==2 and mode=="idle" and ((not upper and hero.position.x>17.77 and dy>.3) or (upper and hero.position.x<19.85 and dy<-.3 and distance()>3)):
+	if not climbing and not events.has("evade") and not Input.is_action_pressed("guard") and wave==2 and mode=="idle" and ((not upper and hero.position.x>17.77 and dy>.3) or (upper and hero.position.x<19.85 and dy<-.3 and distance()>3)):
 		climbing=true
 		hero.position.x=18.47
 		hero.position.y=5.37 if upper else 2.05
@@ -673,9 +720,6 @@ func play_hero(dt):
 			hero.equip(posmod(hero.style+swap,3))
 			play("shift",-9)
 			fx.burst(hero.position+Vector3.UP,JADE,9)
-		if close_kill() and (take("finish") or (not training and take("heavy"))):
-			start_execution()
-			return
 		if take("light"):
 			buffered="light"
 			buffer_time=8./60.
@@ -752,6 +796,7 @@ func play_hero(dt):
 		if not move.sounded and hero.phase*duration>=move.beat*duration-(.135 if heavy else .066):
 			move.sounded=true
 			if hero.aerial:play("air"+move.name.right(1),-9)
+			elif move.name in ["shade_spin","moon_cross","tide_turn"]:play("duel_spin",-8)
 			else:play("heavy" if heavy or hero.style==2 else ("flick" if hero.style==1 else "slice"),-9)
 	elif mode=="bounce":
 		move_x(-hero.facing*dt*1.38)
@@ -764,7 +809,7 @@ func play_hero(dt):
 			if distance()<3.7:hero.facing=direction()
 		elif absf(dx)>.1:
 			hero.facing=signf(dx)
-		vx=move_toward(vx,dx*(1.62 if guarding else 5.29),dt*39)
+		vx=move_toward(vx,dx*(1.62 if guarding else (1.98 if hero.crouching else 5.29)),dt*39)
 		var previous_x=hero.position.x
 		move_x(vx*dt)
 		hero.pace=(hero.position.x-previous_x)/dt if dt>0. else 0.
@@ -790,6 +835,8 @@ func sample_attack():
 	if diving and t<.37:return
 	var tint=[Color("ffcc87"),Color("d2e6f2"),Color("ec532c")][idx]
 	if arts.kind>=0:tint=[JADE,Color(1.6,1.04,.43),Color(1.84,.32,.16)][arts.kind]
+	if move.name in ["moon_up","moon_cross"]:tint=Color(.73,1.36,1.83)
+	if move.name in ["tide_lift","tide_turn","tide_drop"]:tint=Color(.18,.99,1.66)
 	for hand in 2:
 		if hand!=move.hand and not hero.motion.dual:continue
 		var points=move.sample(hero,hand)
@@ -830,6 +877,7 @@ func hit_second(points,blast=false):
 		freeze=maxf(freeze,move.stop)
 
 func do_hit(point):
+	if not foe.aware:stealth.alert(self)
 	if foe.state=="deflect" and not foe.braced and foe.armor>9. and not heavy and move.index!=2 and foe.body.facing==-hero.facing:
 		# Resolve on the attacker's blade. A blocked stroke cannot also deal HP damage.
 		deflections+=1
@@ -860,32 +908,38 @@ func do_hit(point):
 	var exposed=foe.state=="stun"
 	var damage=roundi(move.damage*(1.26 if exposed and move.spec.is_empty() else 1.))
 	hit_count+=1
-	if arts.kind<=0:arts.gain(8 if arts.talent==0 else 5)
+	arts.on_hit(swing_id)
 	var dummy=training and drill=="dummy"
 	if training:damage=move.damage
 	var was_low=ready_kill()
+	var versus_plate=Elite.armored(foe)
 	var start_hp=foe.hp
 	foe.hp=maxi(0,foe.hp-damage)
-	if not training and not was_low and foe.hp<=foe.max*.245:
+	if not training and not was_low and foe.hp<=foe.max*.245 and not Elite.armored(foe):
 		foe.hp=maxi(1,foe.hp)
 		stagger(1.9)
 		# Leave time for an intentional execution after a buffered string.
 		buffered=""
 	elif dummy:
 		knock=(move.spec[10] if not move.spec.is_empty() else 12)/60.
-	elif foe.hp>0 and (not exposed or (training and foe.armor>0.)):
+	elif foe.hp>0 and foe.armor>0.:
 		foe.armor-=(30 if heavy else 6) if training else move.poise
 		if foe.armor<=0:
-			stagger(2. if training else 1.46)
-		elif foe.state not in ["wind","strike"]:
-			recoil=.22 if force else .122
+			if foe.rank:
+				fx.shock(point,GOLD)
+				play("duel_break",-6)
+				ui.announce("破 势",GOLD)
+			stagger(2. if training or foe.rank else 1.46)
+		elif not exposed and (foe.state not in ["wind","strike"] or (foe.rank and not Elite.armored(foe) and force)):
+			if foe.state in ["wind","strike"]:enemy_state("wait",.43)
+			recoil=.32 if force else .174
 			foe.body.pose="hurt"
 			foe.body.phase=0.
 	var armored=foe.state in ["wind","strike"]
-	var lift=move.name in ["rise","heave","reverse"]
+	var lift=move.name in ["rise","heave","reverse","tide_lift","moon_up"]
 	foe.body.flinch=.27 if armored else .85
 	foe.body.impact_pitch=.66 if lift else (-.46 if heavy else .35)
-	shove=move.push*hero.facing*(.19 if armored else 1.)
+	shove=move.push*hero.facing*(.065 if armored else (1.19 if force else 1.))
 	if lift and not armored and not dummy:launch=2.96 if hero.style==2 else 2.13
 	if heavy and not armored:launch=-4.2
 	if move.name in ["A1","A2","A3","Dive"]:
@@ -895,7 +949,13 @@ func do_hit(point):
 	foe.body.hurt_light=.37 if force else .21
 	var center=point+Vector3(0,.0,.096)
 	fx.split(center,hero.facing,force)
-	impact(center,GOLD,move.stop,.101 if force else .044)
+	var crush=move.name in ["summit","tide_drop"]
+	if crush:
+		fx.crash(Vector3(point.x,ground(point.x),0.),.96)
+		for side in [-1.,1.]:fx.splash(Vector3(point.x,ground(point.x),0.),side)
+	if arts.kind>0 and arts.sequence.is_empty():
+		fx.shock(center,Color("92ddff") if move.name in ["moon_cross","tide_drop"] else (RED if arts.kind==2 else GOLD))
+	impact(center,GOLD,move.stop+(.018 if crush else 0.),.119 if force else .044)
 	pulse=Vector3(hero.facing*.061,.073 if lift else -.041,.57 if heavy else .193)
 	if move.name in ["A1","A2","A3"]:
 		pulse=Vector3(hero.facing*.039,.048 if move.name!="A3" else -.056,.151 if move.name!="A3" else .34)
@@ -903,6 +963,9 @@ func do_hit(point):
 	if move.name in ["A1","A2","A3"]:play("sky_hit"+move.name.right(1),-5)
 	elif move.name=="Dive":
 		if move.damage==32:play("sky_break",-5)
+	elif crush:play("duel_crush",-4)
+	elif versus_plate and foe.armor>0.:play("duel_brace",-5)
+	elif arts.kind>0 and hero.style==1:play("duel_moon",-5)
 	else:play("slam" if force else ("hit_b" if move.index==1 else "hit"),-5)
 	ui.number(center,start_hp-foe.hp)
 	if foe.hp<=0:die()
@@ -930,6 +993,7 @@ func wind_time(kind):
 	return .4 if kind=="blue" else (.5 if kind=="red" else .55)
 
 func enemy_state(state,time):
+	if state not in ["wind","strike"]:foe.skill=-1
 	sweep_left=0.
 	foe.state=state
 	foe.t=time
@@ -944,6 +1008,7 @@ func enemy_state(state,time):
 		foe.landed=false
 
 func stagger(time):
+	blue_lift=0.
 	if foe.type=="blue" and foe.state in ["wind","strike"]:fade_cues(["red","blue","downcut","crosswind"])
 	enemy_state("stun",time)
 	foe.armor=0.
@@ -952,6 +1017,7 @@ func stagger(time):
 func play_enemy(dt):
 	var body=foe.body
 	body.pace=0.
+	if not foe.aware:return
 	if not active or climbing or (wave==2 and not upper) or (wave==1 and hero.position.x<7.):
 		return
 	if wave>=3 and not squad.deployed and hero.position.x<LEFT[wave] and foe.state=="wait":return
@@ -967,6 +1033,9 @@ func play_enemy(dt):
 	foe.brace_cd-=dt
 	foe.t-=dt
 	body.phase=clampf(1.-foe.t/foe.span,0,1)
+	if foe.skill>=0 and foe.state in ["wind","strike"]:
+		Elite.tick(self,dt)
+		return
 	match foe.state:
 		"wait":
 			body.pose="idle"
@@ -974,13 +1043,14 @@ func play_enemy(dt):
 			if recoil>0:
 				recoil-=dt
 				body.pose="hurt"
-				body.phase=maxf(0.,1.-recoil/.22)
+				body.phase=maxf(0.,1.-recoil/.32)
 				return
 			if distance()>1.74 and distance()<8.15:
 				body.pace=body.facing*minf(4.14,2.02+wave*.39)
 				body.position.x+=body.pace*dt
 				body.position.y=ground(body.position.x)
-			if distance()<2.24 and foe.brace_cd<=0. and not ready_kill() and (wave>0 or foe.attack>=2):
+			if foe.rank and distance()<2.42 and foe.t<=0. and Elite.start(self):return
+			if not Elite.ready(foe) and distance()<2.24 and foe.brace_cd<=0. and not ready_kill() and (wave>0 or foe.attack>=2):
 				enemy_state("deflect",.48+.031*minf(wave,5))
 				foe.braced=false
 				foe.brace_cd=3.72
@@ -1053,7 +1123,7 @@ func play_enemy(dt):
 				body.pose="idle"
 				body.facing=-direction()
 			if foe.t<=0:
-				foe.armor=60. if training else 100.
+				if foe.armor<=0.:foe.armor=60. if training else foe.limit
 				enemy_state("dummy" if training else "wait",.32)
 		"fall":
 			body.pose="fall"
@@ -1084,7 +1154,7 @@ func enemy_sweep():
 			resolve_attack()
 			break
 
-func resolve_attack():
+func resolve_attack(contact_point=null):
 	if mode=="blink" and duration-remaining<=.19:return
 	var b=foe.body
 	var kind=foe.type
@@ -1095,7 +1165,7 @@ func resolve_attack():
 		fx.trail("enemy",[start,start,start,sword.to_global(Vector3(1.22,.127,0))],tint,.14)
 		play("heavy",-5)
 	if absf(b.position.y-hero.position.y)>1.32:return
-	var at=hero.position+Vector3(0,1.12,.19)
+	var at=hero.position+Vector3(0,1.12,.19) if contact_point==null else contact_point
 	var passed=(slide.start_x-b.position.x)*b.facing>0. and direction()==b.facing and absf(slide.start_x-b.position.x)<2.55
 	if mode=="dodge" and Slide.safe(dodge_age) and (distance()<=2.54 or passed):
 		if Slide.frame(dodge_age)>8:return
@@ -1105,27 +1175,25 @@ func resolve_attack():
 		slow=.34
 		if pad:Input.start_joy_vibration(pad_id,.27,.11,.098)
 		evades+=1
-		arts.gain(26 if book.charm==1 else 18)
+		arts.gain(arts.PERFECT+(8 if book.charm==1 else 0))
 		play("pass",-6)
 		ui.announce("鬼 步",JADE)
 		if kind=="red":
-			var poise=foe.armor
-			stagger(1.55)
-			if training:foe.armor=poise
+			enemy_state("stun",1.55)
 			sweep_left=(1.-b.phase)*29./60.
 			b.pose="sweep"
 		return
 	if distance()>2.54 or (direction()==b.facing and distance()>.52):return
-	if mode=="dodge":hero.position.z=0.
+	if mode in ["blink","dodge"]:hero.position.z=0.
 	if mode=="slash":
 		buffered=""
 		next_strike=""
 	if kind!="red" and guard_age<PARRY-.00001 and hero.facing==direction() and mode not in ["hurt","slash"]:
 		parries+=1
-		arts.gain(22)
+		arts.gain(arts.PARRY)
 		energy=minf(100,energy+32)
 		play("parry",-3)
-		if kind=="blue" and legacy and hero.style==1 and hero.position.y<=ground(hero.position.x)+.06 and not ready_kill():
+		if kind=="blue" and legacy and not foe.boss and foe.rank==0 and hero.style==1 and hero.position.y<=ground(hero.position.x)+.06 and not ready_kill():
 			stagger(1.63)
 			counter.start(self,true)
 			ui.announce("弹 反",BLUE)
@@ -1138,9 +1206,9 @@ func resolve_attack():
 		if kind=="blue":
 			foe.armor=maxf(0.,foe.armor-35.)
 			fade_cues(["blue","downcut"])
-			enemy_state("stun",2. if training and foe.armor<=0. else 32./60.)
-			blue_lift=32./60.
-			b.pose="rebound"
+			enemy_state("stun",2. if foe.armor<=0. else 32./60.)
+			blue_lift=0. if foe.rank and foe.armor<=0. else 32./60.
+			b.pose="rebound" if blue_lift>0. else "stun"
 			b.phase=0.
 			action("riposte",21./60.)
 			hero.pose="parry"
@@ -1153,7 +1221,7 @@ func resolve_attack():
 			foe.armor-=49
 		return
 	if guarding and kind!="red" and hero.facing==direction():
-		energy-=20 if arts.talent==1 else 25
+		energy-=(Elite.BLOCK[foe.skill] if foe.skill>=0 else 25)-(5 if arts.talent==1 else 0)
 		play("guard",-4)
 		if energy>0:
 			counter.start(self,false)
@@ -1161,14 +1229,20 @@ func resolve_attack():
 			return
 		energy=0
 		ui.announce("破 防",RED)
-	hp=maxi(0,hp-(Encounters.POWER[wave]+(5 if kind=="red" else 0)))
-	hero.hurt_light=.89
-	vx=-direction()*4.4
+	hp=maxi(0,hp-(Elite.DAMAGE[foe.skill] if foe.skill>=0 else Encounters.POWER[wave]+(5 if kind=="red" else 0)))
+	hero.struck_line=b.attack_line
+	hero.hurt_light=.56
+	var crushing=foe.skill>=0
+	vx=-direction()*(6.1 if crushing else 4.4)
+	fx.split(at,-direction(),crushing)
+	if crushing:
+		fx.splash(hero.position,-direction())
+		pulse=Vector3(-direction()*.085,-.064,.23)
 	action("hurt",.75 if energy==0 and guarding and kind!="red" else .31)
 	hero.pose="hurt"
 	hero.phase=0.
 	chain_time=0.
-	impact(at,RED,.079,.13)
+	impact(at,RED,.095 if crushing else .079,.13)
 	play("slam",-3)
 	ui.damage=.54
 	if hp<=0:
@@ -1176,6 +1250,9 @@ func resolve_attack():
 		hero.pose="stun"
 
 func start_execution():
+	fade_cues(["blue","red","crosswind","downcut"])
+	stealth.alert(self)
+	foe.skill=-1
 	action("cinema",2.5)
 	events.clear()
 	buffered=""

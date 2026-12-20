@@ -22,7 +22,7 @@ func go():
 				pressed=true
 				g.events["guard" if blue else "evade"]=.15
 			await physics_frame
-			if variant and f in [6,13,17,20,22,23,24,26,29,31,36,42,48,55,61,70,82]:
+			if DisplayServer.get_name()!="headless" and variant and f in [6,13,17,20,22,23,24,26,29,31,36,42,48,55,61,70,82]:
 				RenderingServer.frame_post_draw.connect(save.bind(test+str(f)),CONNECT_ONE_SHOT)
 			var b=g.foe.body
 			var tip=b.swords[0].to_global(Vector3(1.35,.31,0))

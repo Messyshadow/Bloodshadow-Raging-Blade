@@ -1,6 +1,7 @@
 extends SceneTree
 func _initialize():call_deferred("go")
 func go():
+	var capture=DisplayServer.get_name()!="headless"
 	var g=load("res://stage.tscn").instantiate()
 	root.add_child(g)
 	for i in 40:await physics_frame
@@ -22,10 +23,10 @@ func go():
 			var snap=false
 			var prev=0
 			while g.mode=="slash":
-				if prev==0 and g.hero.phase>g.move.beat-.13:
+				if capture and prev==0 and g.hero.phase>g.move.beat-.13:
 					prev=1
 					RenderingServer.frame_post_draw.connect(save.bind(g.move.name+"_back"),CONNECT_ONE_SHOT)
-				if not snap and g.freeze>0:
+				if capture and not snap and g.freeze>0:
 					snap=true
 					RenderingServer.frame_post_draw.connect(save.bind(g.move.name+"_hit"),CONNECT_ONE_SHOT)
 				await physics_frame

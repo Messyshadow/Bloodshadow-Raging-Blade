@@ -22,6 +22,11 @@ const WAIST=[.79,-.084,.113,-.07,.016,-.43,.209,.34]
 const SCYTHE=[.78,-.163,.19,.402,-.373,-.391,.189,.334]
 const AIR_CUT=[.722,-.302,.107,-.61,-.03,-.491,.183,.32]
 const POSES={
+	"moon_up":[DRAG,SCYTHE,UP],"moon_cross":[HIGH,CHEST,THROUGH],
+	"shade_draw":[DRAW,WAIST,THROUGH],"shade_spin":[SPIN,SWEEP,THROUGH],
+	"summit":[[-.17,.54,.16,2.77,.19,.29,.15,-.73],CHEST,DROP],
+	"tide_lift":[DRAG,SCYTHE,UP],"tide_turn":[SPIN,WAIST,THROUGH],
+	"tide_drop":[GRAND,WAIST,[.54,-.35,.12,-.86,-.02,-.84,.39,.44]],
 	"L1":[HIGH,CHEST,DOWN],"L2":[DRAW,WAIST,THROUGH],"L3":[LOW,SWEEP,UP],
 	"H1":[GRAND,CHEST,DOWN],"H2":[LOW,SWEEP,UP],
 	"M2":[HIGH,CHEST,DROP],"M3":[DRAW,WAIST,THROUGH],
@@ -95,7 +100,7 @@ func evaluate(name,t,beat,style):
 	key=sample(name,t,beat)
 	amount=smoothstep(0,beat*.51,t)*(1.-smoothstep(beat+.21,1.,t))
 	mirror=name in ["reverse","L2","A2","M3"]
-	dual=style==1 and name in ["whirl","scissor","sever","bind","H1","H2","M2","M4","Dive"]
+	dual=style==1 and name in ["moon_up","moon_cross","shade_draw","shade_spin","whirl","scissor","sever","bind","H1","H2","M2","M4","Dive"]
 	offhand=style==2 or name in ["breaker","mountain"]
 	if dual:
 		secondary=sample("rise" if name=="scissor" else "cross",t,beat+.049)
@@ -105,6 +110,8 @@ func evaluate(name,t,beat,style):
 		if name=="H1" and t<.25:
 			key=mix_key(DRAG,GRAND,smoothstep(0.,.25,t))
 			secondary=key.duplicate()
+	if name in ["moon_up","moon_cross","shade_spin","shade_draw"]:
+		secondary=sample("moon_up" if name=="moon_cross" else name,t,beat+.065)
 	if name in SKY:
 		sky_move(name,t,beat)
 		return
@@ -118,7 +125,7 @@ func evaluate(name,t,beat,style):
 		return
 	weight=smoothstep(.0,beat,t)*(1.-smoothstep(beat+.12,1.,t))
 	turn=0.
-	if name in ["wheel","whirl"]:
+	if name in ["wheel","whirl","shade_spin","tide_turn"]:
 		turn=-TAU*smoothstep(0,beat-.062,t)
 	if name=="pierce":weight*=1.3
 

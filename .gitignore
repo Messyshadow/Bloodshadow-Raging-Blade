@@ -49,3 +49,5 @@ mono_crash.*.json
 !/qa/guard_party.gd
 !/qa/encounters.gd
 !/qa/arts.gd
+!/qa/showdown.gd
+!/qa/field.gd

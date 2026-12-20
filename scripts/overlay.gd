@@ -112,7 +112,7 @@ func slots(g):
 		draw_rect(Rect2(x-4,y-23,8,7),GOLD)
 		draw_line(Vector2(x-9,y-3),Vector2(x+10,y-3),FIRE,3,true)
 		txt(str(g.supplies[i]),x+16,y+24,17,CREAM,true,sans)
-		txt((["L3","R3"] if g.pad else ["3","4"])[i],x,y+59,16,GOLD,true,sans)
+		txt((["行囊","R3"] if g.pad else ["3","4"])[i],x,y+59,16,GOLD,true,sans)
 
 func crest():
 	var p=Vector2(79,74)
@@ -124,6 +124,17 @@ func crest():
 	draw_line(p+Vector2(-25,1),p+Vector2(22,-4),GOLD,2,true)
 	draw_colored_polygon([p+Vector2(-10,4),p+Vector2(12,-1),p+Vector2(4,9),p+Vector2(24,24),p+Vector2(-23,19),p+Vector2(-5,11)],CREAM)
 	draw_line(p+Vector2(8,7),p+Vector2(-29,13),FIRE,4,true)
+
+func interaction_prompt(p,pad,action_label):
+	var button=p+Vector2(0,-83)
+	draw_circle(button,31,Color(.02,.02,.025,.7),true,-1.,true)
+	draw_circle(button,28,Color.WHITE,true,-1.,true)
+	var label="B" if pad else "E"
+	var width=sans.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,34).x
+	var pos=button+Vector2(-width*.5,12)
+	draw_string_outline(sans,pos,label,HORIZONTAL_ALIGNMENT_LEFT,-1,34,3,Color.BLACK)
+	draw_string(sans,pos,label,HORIZONTAL_ALIGNMENT_LEFT,-1,34,Color.BLACK)
+	txt(action_label,button.x+72,button.y+8,23,CREAM,true)
 
 func _draw():
 	if not game or not game.foe:return
@@ -160,11 +171,13 @@ func _draw():
 	txt(g.WEAPONS[g.hero.style],226,44,18,GOLD,false,sans)
 	bar(133,59,329,12,g.hp/100.,Color("b13623"))
 	bar(132,83,247,9,g.energy/100.,Color("439385"))
-	bar(132,102,202,6,g.arts.pure/100.,GOLD)
-	diamond(230,105,4,DARK)
-	diamond(261,105,4,DARK)
+	for cell in 2:
+		bar(132+106*cell,102,97,7,clampf((g.arts.pure-cell*50)/50.,0.,1.),GOLD)
+	txt("%d / 2"%(g.arts.pure/50),353,112,16,GOLD,true,sans)
+	if g.hero.crouching:txt("潜 行",177,149,23,g.JADE,true)
 	minimap(g)
 	slots(g)
+	var focus=g.execution_target()
 	var ghost_step=g.mode=="dodge" and g.slide.perfect
 	if g.active and not ghost_step and not g.below and g.mode not in ["counter","brace"] and g.distance()<5.9 and e.hp>0 and not g.climbing and (g.wave!=2 or g.upper):
 		var p=screen(e.body.position+Vector3.UP*(2.29*e.body.scale.x))
@@ -176,9 +189,13 @@ func _draw():
 		p.y=maxf(p.y,166)
 		txt(e.title,p.x,p.y-15,24,CREAM,true)
 		bar(p.x-95,p.y,190,8,float(e.hp)/(100 if g.training else e.max),FIRE)
-		bar(p.x-96,p.y+15,185,4,e.armor/100.,GOLD)
-		if g.ready_kill():
-			txt(("B  处决" if pad else "F  处决") if g.close_kill() else "靠近处决",p.x,p.y-62,36,GOLD,true)
+		bar(p.x-96,p.y+15,185,5,e.armor/e.limit,GOLD)
+		if e.rank and e.skill>=0 and e.state in ["wind","strike"]:
+			txt(g.Elite.Titles[e.skill]+("  ·  霸体" if g.Elite.armored(e) else ""),p.x,p.y+51,22,GOLD,true)
+		if not e.aware and e.notice>0.:bar(p.x-66,p.y+30,132,4,e.notice,FIRE)
+		if g.stealth.target(g) or focus==e:
+			interaction_prompt(p,pad,("偷袭" if e.rank else "暗杀") if g.stealth.target(g) else "处决")
+		elif g.ready_kill() and focus==null:txt("靠近处决",p.x,p.y-62,31,GOLD,true)
 		elif e.state=="wind" and e.type!="plain":
 			var blue=e.type=="blue"
 			var ink=g.BLUE if blue else g.RED
@@ -208,7 +225,11 @@ func _draw():
 			if other==e or other.hp<=0 or not other.body.visible:continue
 			var tag=screen(other.body.position+Vector3.UP*other.body.scale.x*2.08)
 			if tag.x<55. or tag.x>1545.:continue
-			bar(tag.x-52.,maxf(152.,tag.y),104.,5.,float(other.hp)/other.max,Color("bb7659"))
+			tag.y=maxf(152.,tag.y)
+			bar(tag.x-52.,tag.y,104.,5.,float(other.hp)/other.max,Color("bb7659"))
+			if other.rank:bar(tag.x-52.,tag.y+10.,104.,3.,other.armor/other.limit,GOLD)
+			if other==focus:interaction_prompt(tag+Vector2.DOWN*14.,pad,"处决")
+			elif other.state=="stun":txt("破势",tag.x,tag.y-15.,21,GOLD,true)
 	if g.chain>=2 and g.chain_time>0:
 		txt("%02d" % g.chain,104,384,62,GOLD,true)
 		txt("连 斩",103,421,25,CREAM,true)
@@ -226,7 +247,7 @@ func _draw():
 		txt(("左摇杆向上" if pad else "按住 W") + "  攀上木梯",800,759,28,GOLD,true)
 	elif g.wave==1 and g.hero.position.x<8:
 		txt("向右登上石阶",800,755,26,GOLD,true)
-	var keys="X 轻击    Y 重击    LB 格挡    RB 闪避    A 跳跃    十字键左右 换武    B 处决" if pad else "左键 轻击    F 重击    右键 格挡    Shift 闪避    空格 跳跃    滚轮 换武    E 处决"
+	var keys="X 轻击    Y 重击    LB 格挡    RB 闪避    A 跳跃    十字键左右 换武    LS 潜行    B 互动 / 闪避" if pad else "左键 轻击    F 重击    右键 格挡    Shift 闪避    空格 跳跃    滚轮 换武    C 潜行    E 互动"
 	if not g.active:txt(keys,800,861,21,CREAM,true,sans)
 	if not g.active:
 		txt("蓝光 · 弹反",672,820,24,g.BLUE,true)

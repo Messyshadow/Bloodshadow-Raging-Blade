@@ -10,6 +10,12 @@ var knees = []
 var boots = []
 var swords = []
 var silk = []
+var rig=preload("res://scripts/rig.gd").new()
+var elite=0
+var skill=0
+var struck_line=0
+var crouching=false
+var crouch=0.
 var guard = false
 var style = 0
 var facing = 1.0
@@ -115,6 +121,7 @@ func assemble(meshes, hostile):
 			mantle.append(coat)
 	arm_chain=arms+elbows+swords
 	equip(0)
+	rig.mount(self)
 	animate(0)
 
 func equip(w):
@@ -128,7 +135,9 @@ func animate(dt):
 	var stance=[] if pose in ["parry","rebound"] else form
 	var feet=[]
 	var glide=0.
-	if Slide.FORMS.has(pose):
+	if elite and pose in ["elite","hurt","stun"] and toss<.01 and crushed<.01:
+		stance=preload("res://scripts/elite.gd").pose(self)
+	elif Slide.FORMS.has(pose):
 		var f=phase*30.
 		var k=Slide.sample(Slide.FORMS[pose],f)
 		feet=[k[4],k[5]]
@@ -283,6 +292,18 @@ func animate(dt):
 			fore = .49
 			dip = .33 if pose!="hurt" else .12
 			blade = -.49
+			if pose=="hurt" and not guard:
+				var kick=sin(PI*pow(t,.53))
+				var sink=smoothstep(.17,.52,t)*(1.-smoothstep(.53,1.,t))
+				var high=struck_line==1
+				lean=-.24+(.79 if not high else -.56)*kick
+				twist=-.57*kick if struck_line==2 else .41*kick
+				dip=.17+(.24 if high else .11)*kick+.088*sink
+				step=1.24+.44*sink
+				arm=.72-1.17*kick
+				fore=.89+.48*kick
+				blade=-.62-1.21*sin(PI*pow(t,.81))
+				alt=-2.48+.83*kick
 			if pose=="fall":
 				# Fold at the hips, then roll back onto the shoulder. Local Z already follows facing.
 				lean = -.54*sin(PI*t)+.095*t
@@ -335,6 +356,13 @@ func animate(dt):
 		rear=-.64+.84*walk
 		blade=-.23+.11*breath-.25*run
 		if stairs:blade=.16
+	crouch=move_toward(crouch,1. if crouching and pose=="idle" else 0.,dt*(5.1 if crouching else 6.2))
+	if pose=="idle" and crouch>0.:
+		var weight=smoothstep(0.,1.,crouch)
+		dip=lerpf(dip,.463+.034*cos(2.*stride),weight)
+		lean=lerpf(lean,-.766+.049*sin(stride),weight)
+		step=lerpf(step,1.38+.13*sin(stride),weight)
+		twist-=.26*weight
 	flinch=move_toward(flinch,0.,dt*4.6)
 	lean+=flinch*impact_pitch
 	twist-=flinch*.38
@@ -367,6 +395,9 @@ func animate(dt):
 		if striking:
 			aim*=1.15 if i==1 else .87
 			lift=.092*sin(PI*smoothstep(.0,contact_phase,t)) if i==0 else .0
+		if crouch>0. and pose=="idle":
+			aim=lerpf(aim,.95*side+.56*sin(stride)*side*clampf(absf(pace),0.,1.),crouch)
+			lift+=crouch*.083*maxf(0.,cos(stride)*side)*clampf(absf(pace),0.,1.)
 		if pose=="climb":
 			lift=.17+.156*sin(stride)*side
 			aim=.14
@@ -383,6 +414,10 @@ func animate(dt):
 					aim*=lerpf(.56,1.,t)
 					lift=.411-.18*t+.105*side*(1.-t)
 			lift*=1.-braking
+		if pose=="stun" and elite:lift+=.22*maxf(0.,-side)*smoothstep(.28,.48,dip)
+		if pose=="hurt" and not guard and i==1:
+			lift+=.135*sin(PI*clampf(t/.65,0.,1.))
+			aim-=.32*sin(t*PI)
 		if pose=="air_step":lift=.34 if i==0 else .17
 		var offset=aim*.389 if feet.is_empty() else feet[i]
 		var toe_roll=0.
@@ -491,6 +526,9 @@ func animate(dt):
 			if oblique:
 				yaw+=.75*guard_line
 				pitch+=.59*guard_line
+		if pose=="idle" and crouch>0.:
+			wrist=wrist.lerp(Vector3(.46,-.21,.27),crouch)
+			pitch=lerpf(pitch,-.24,crouch)
 		var rot=Basis(Vector3.UP,-yaw)*Basis(Vector3.BACK,pitch)
 		motion.reach(self,0,mid+wrist,rot,1.)
 		if left:
@@ -538,3 +576,4 @@ func animate(dt):
 			strip.surface_add_vertex(p)
 			strip.surface_add_vertex(p+Vector3.DOWN.lerp(trunk.basis.inverse()*Vector3.DOWN,glide)*(.098-.045*j)*(1.-.79*f))
 		strip.surface_end()
+	rig.solve()

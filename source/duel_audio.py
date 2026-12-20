@@ -1,6 +1,7 @@
 """Render original 48 kHz stereo cues. No sample input or external sound banks."""
 from pathlib import Path
 import wave
+import sys
 import numpy as np
 
 R = 48000
@@ -40,6 +41,8 @@ def rush(at,width,center):
             air(2600,7800)*swell(at-.012,width*.48)*.24+
             tone(center*(1.-.47*np.tanh((t-at)/width)))*swell(at,width*.77)*.23)
 def save(name,x,duration,pan=0):
+    if '--new-only' in sys.argv and not name.startswith('duel_'):
+        return
     # Scattered stereo stone reflections. Soft limit transients, fade tails.
     tracks=[]
     for side in (-1,1):
@@ -121,3 +124,35 @@ for i,hz in enumerate((1373, 1671, 1037)):
     save('sky_hit'+str(i+1),bite+body+steel,.346+.039*i,.12*(-1)**i)
 save('sky_break',1.33*thump(.008,74,.14)+1.06*crack(.001)+.54*crack(.027)+
      .42*air(129,492)*env(.009,.122)+.36*ring(.009,524,.154),.597)
+
+# Steel, silk and broken lamellar fittings. Each weapon's wind-up is triggered
+# before contact. The remaining cues only play on actual blade intersections.
+rng = np.random.default_rng(35017)
+
+def plates(base,tail):
+    v=np.zeros_like(t)
+    for i,ratio in enumerate([1.,1.24,1.91,2.83,3.16,4.57,6.2,8.54]):
+        onset=.001+.0024*(i%3)
+        f=base*ratio
+        # Inharmonic pairs drift apart as tension leaves the blade.
+        v+=(tone(f+21*np.exp(-t/.008))+.37*tone(f*1.012))*env(onset,tail/(1+i*.2),.00067)/(1+.29*i)
+    return v
+
+edge=.69*air(2400,8140)*env(.0004,.007,.00033)+.55*air(470,2920)*env(.006,.016)
+save('duel_moon',edge+.68*plates(584,.093)+.47*plates(798,.064)*swell(.039,.026)
+     +.90*thump(.004,128,.073)+.26*rush(.052,.034,1406),.386,.21)
+save('duel_spin',.95*rush(.048,.041,938)+.47*rush(.121,.045,703)
+     +.43*air(95,290)*swell(.083,.055),.31,-.77)
+save('duel_crush',1.53*thump(.004,61,.147)+.61*thump(.049,83,.10)+1.11*crack(.0007)
+     +.36*plates(326,.174)+.67*air(98,391)*env(.018,.14)+.26*air(711,4830)*env(.078,.063),.735,.18)
+save('duel_brace',.57*plates(389,.104)+1.01*thump(.004,109,.069)
+     +.69*air(711,3900)*env(.001,.013)+.39*crack(.031),.36)
+splinters=np.zeros_like(t)
+for at in [.021,.042,.068,.103,.149,.208]:
+    f=rng.uniform(950,2830)
+    splinters+=(tone(f)+tone(1.43*f)+.84*air(1734,6250))*env(at,.031,.0004)*np.exp(-at*5)
+save('duel_break',.96*crack(.0)+.72*plates(534,.138)+.88*thump(.009,95,.131)+.52*splinters,.648,-.24)
+save('duel_ambush',.81*thump(.003,94,.086)+.46*plates(643,.089)+.95*crack(.0)
+     +.59*air(256,1181)*env(.022,.079,.013)+.43*air(1449,5129)*swell(.084,.034),.412,-.39)
+save('duel_spear',rush(.119,.042,1422)+.59*air(170,713)*swell(.105,.072)
+     +.22*air(2700,7110)*swell(.136,.039),.38,.57)

@@ -3,6 +3,7 @@ extends Node3D
 var live=[]
 var ribbons=[]
 var edge_glow:MeshInstance3D
+var point_glow:MeshInstance3D
 var stroke=preload("res://assets/stroke.gdshader")
 
 
@@ -158,9 +159,26 @@ func wake(at,side):
 
 func clear_charge():
 	if is_instance_valid(edge_glow):edge_glow.hide()
+	if is_instance_valid(point_glow):point_glow.hide()
 
 # The luminous cutting edge follows the actual curved guandao mesh.
-func charge(blade,power,color):
+func charge(blade,power,color,spear=false):
+	if spear:
+		if not is_instance_valid(point_glow):
+			point_glow=MeshInstance3D.new()
+			add_child(point_glow)
+			point_glow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var point=CylinderMesh.new()
+			point.top_radius=.001
+			point.bottom_radius=.071
+			point.height=.524
+			point.radial_segments=7
+			point_glow.mesh=point
+			point_glow.material_override=unlit(color)
+		point_glow.global_transform=blade.global_transform*Transform3D(Basis(Vector3.BACK,-PI*.5),Vector3(1.42,0.,0.))
+		point_glow.material_override.albedo_color=Color(color,.73*power)
+		point_glow.show()
+		return
 	if not is_instance_valid(edge_glow):
 		edge_glow=MeshInstance3D.new()
 		add_child(edge_glow)

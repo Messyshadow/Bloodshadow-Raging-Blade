@@ -28,10 +28,14 @@ func build(g):
 			unit.assemble(g.stage.meshes,true)
 			if j==0 and i in [5,9,10]:unit.bone(unit.head,"Crest",Vector3.ZERO)
 			unit.scale=Vector3.ONE*(SIZE[i] if j==0 else (1.09+.065*j))
-			var e={"body":unit,"start":Vector3(X[i]+[0.,2.26,-3.8][j],y,0.),
+			var rank=g.Elite.equip(unit,i,j)
+			var e={"rank":rank,"boss":i==10 and j==0,"limit":g.Elite.LIMIT[rank],"body":unit,"start":Vector3(X[i]+[0.,2.26,-3.8][j],y,0.),
 				"max":HP[i] if j==0 else 64+i*3+8*j,"slot":j,
 				"title":g.NAMES[i] if j==0 else ("执戟卫" if j==1 else "夜巡卫")}
 			team.append(e)
+			if rank:
+				e.title=g.Elite.Names[rank]
+				e.max+=[0,32,41,95][rank]
 			if j==0:g.enemies.append(e)
 			total+=1
 		groups.append(team)
@@ -41,7 +45,7 @@ func reset(g):
 	rotations=0
 	for team in groups:
 		for e in team:
-			e.merge({"hp":e.max,"armor":100.,"state":"wait","t":.46,"span":.46,
+			e.merge({"hp":e.max,"armor":e.limit,"cds":{},"skill":-1,"cursor":0,"aware":true,"notice":0.,"state":"wait","t":.46,"span":.46,
 				"attack":e.slot,"brace_cd":0. if e.slot==0 else 2.6,"braced":false,
 				"type":"","lit":false,"swung":false,"hit_time":0.,"fall_time":0.,
 				"crossing":0.,"waited":0.,"push":0.,"up":0.,"counted":false},true)
@@ -68,12 +72,17 @@ func begin(g):
 	active=groups[g.wave]
 	g.foe=active[0]
 	g.foe.body.show()
+	for e in active:
+		e.aware=g.wave not in [1,3,4,5,6,8,9]
+		if not e.aware:e.body.facing=1.
 	relay=false
 	deployed=false
 	elapsed=0.
 	if active.size()>1:
 		active[1].body.show()
 		active[1].body.position.z=-.31
+	for e in active:
+		if e.body.visible:e.body.animate(0.)
 
 func count_live():
 	var count=0
@@ -111,7 +120,19 @@ func change(g,e):
 	g.attack_tick=0.
 	g.enemy_state("wait",.19)
 	e.brace_cd=maxf(e.brace_cd,1.1)
-	if g.ready_kill():g.stagger(1.13)
+	if e.rank and e.armor<=0.:g.stagger(2.)
+	elif g.ready_kill():g.stagger(1.13)
+
+func focus_execution(g,target):
+	# Suspend a different opponent's wind-up before taking the camera.
+	var old=g.foe
+	if old.hp>0 and old.state!="stun":
+		g.enemy_state("wait",.48)
+		old.body.pose="idle"
+		old.body.pace=0.
+		old.body.phase=0.
+		old.waited=0.
+	change(g,target)
 
 func after_kill(g):
 	g.foe.hp=0
@@ -132,6 +153,10 @@ func after_kill(g):
 	return true
 
 func advance(g,dt):
+	if not g.foe.aware:
+		for e in active:
+			if e!=g.foe and e.body.visible:e.body.animate(dt)
+		return
 	if g.training or active.size()<2 or g.below or g.climbing or not g.active or g.ended!="":return
 	if g.wave>=2 and not g.upper:return
 	var x=g.hero.position.x
@@ -157,6 +182,17 @@ func advance(g,dt):
 			b.position.y=g.ground(b.position.x)
 			b.animate(dt)
 			if b.phase>=1.:b.hide()
+			continue
+		if e.state=="stun":
+			e.t=maxf(0.,e.t-dt)
+			b.pose="stun"
+			b.phase=1.-e.t/e.span
+			b.pace=0.
+			b.position.y=g.ground(b.position.x)
+			b.animate(dt)
+			if e.t<=0.:
+				e.state="wait"
+				if e.armor<=0.:e.armor=e.limit
 			continue
 		e.waited+=dt
 		e.hit_time=maxf(0.,e.hit_time-dt)
@@ -229,7 +265,7 @@ func yield_space(g,dt):
 		b.position.y=move_toward(b.position.y,g.ground(b.position.x),dt*4.)
 		b.pace=(b.position.x-previous)/dt
 		b.facing=-side
-		b.pose="idle"
+		b.pose="stun" if e.state=="stun" else "idle"
 		b.animate(dt)
 
 func hit(g,points,blast=false):
@@ -247,6 +283,17 @@ func hit(g,points,blast=false):
 		if at==null:continue
 		var damage=mini(e.hp,20 if blast else g.move.damage)
 		e.hp-=damage
+		if e.rank and e.armor>0.:
+			e.armor=maxf(0.,e.armor-g.move.poise)
+			if e.armor==0. and e.hp>0:
+				e.state="stun"
+				e.t=2.
+				e.span=2.
+				e.crossing=0.
+				b.pose="stun"
+				b.phase=0.
+				g.fx.shock(at,g.GOLD)
+				g.play("duel_break",-6)
 		e.hit_time=.32 if g.heavy else .22
 		var side=signf(b.position.x-g.hero.position.x)
 		e.push=side*minf(5.6,g.move.push*11.)
@@ -261,11 +308,15 @@ func hit(g,points,blast=false):
 		g.hit_count+=1
 		g.ui.number(at,damage)
 		g.fx.split(at,side,force)
-		if g.arts.kind<=0:g.arts.gain(8 if g.arts.talent==0 else 5)
+		g.arts.on_hit(g.swing_id)
 		if g.freeze<=0.:
 			g.impact(at,g.GOLD,g.move.stop,.083 if force else .038)
 			g.pulse=Vector3(.038*side,-.047 if force else .024,.31 if force else .12)
 			g.play("slam" if force else "hit",-8)
 		else:g.fx.burst(at,g.GOLD,12)
 		g.freeze=maxf(g.freeze,g.move.stop)
+		if e.state=="stun":
+			e.hit_time=0.
+			e.push=0.
+			e.up=0.
 		if e.hp==0:mark(e)

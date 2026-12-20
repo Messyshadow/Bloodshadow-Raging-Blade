@@ -133,7 +133,7 @@ func handle(g,e):
 func items(g):
 	if confirm!="":return ["取消",confirm]
 	match page:
-		0:return [["继续游戏","系统设置","重新开始","退出游戏"],["镜头震动","减弱闪光","静音","全屏"],["战斗","身法","行囊"]][tab]
+		0:return [["继续游戏","系统设置","重新开始","退出游戏"],["镜头震动","减弱闪光","静音","全屏"],["战斗","身法","潜行","行囊"]][tab]
 		1:return ["当前关隘"] if tab==0 else ["战斗记录"]
 		2:return ["回春丹     × %d"%g.supplies[0],"归元丹     × %d"%g.supplies[1]] if tab==0 else ["暗渠补给"]
 		3:return g.WEAPONS if tab==0 else CHARMS
@@ -193,17 +193,27 @@ func details(g):
 		0:
 			if tab==0:return [["月夜雨急，前路尚远。","继续当前战斗。"],["调整画面、镜头与音量。"],["从烬雨关重新出发。"],["离开烬雨关，返回桌面。"]][row]
 			if tab==1:return [["命中时镜头随刀势震动。"],["降低红蓝蓄力和命中闪光。"],["关闭全部游戏声音。"],["在窗口与全屏之间切换。"]][row]
-			return [["X 轻击    Y 重击    B 处决","RT 武技    LT 绝学    LT + LB 第二绝学","键鼠   左键 / F / E      C / Z / X"],["LB 格挡    RB 闪避    A 跳跃","按住 LB，再推方向按 B 瞬步","键鼠   右键 / Shift / 空格    守势瞬步 右键 + 方向 + E"],["十字键左右换武    L3 / R3 服药","Menu 暂停    View 地图","键鼠   滚轮 / 3 / 4      Esc / Tab"]][row]
+			return [
+				["X 轻击    Y 重击    B 处决或暗杀","RT 武技    LT 绝技    LT + LB 终极绝技","键鼠    左键 / F / E      U / Z / X"],
+				["LB 格挡    RB 闪避    A 跳跃","按住 LB，推方向按 B 优先瞬步。无目标时单按 B 闪避。","键鼠    右键 / Shift / 空格     瞬步用右键 + 方向 + E"],
+				["按 LS 或 C 蹲下，再按一次起身。从背后轻步靠近。","看到白色圆标，按 B 或 E 暗杀。精英受重创，首领免疫。","击破精英架势后，靠近跪地目标按 B 或 E 处决。"],
+				["十字键左右换武    R3 归元    回春丹在行囊使用","Menu 系统设置    View 地图与行囊","键鼠    滚轮换武    3 回春    4 归元    Esc 系统    Tab 地图"]
+			][row]
 		1:return ["第 %02d 关   ·   %s"%[g.wave+1,g.Encounters.TITLE[g.wave]],"已击败   %d / %d"%[g.squad.defeated,g.squad.total],"弹反   %d      鬼步   %d      处决   %d"%[g.parries,g.evades,g.executions]]
 		2:
 			if tab==1:return ["井口向下，沿暗渠寻找蓝灯。","补给已取" if not g.stage.stash.visible else "补给尚在"]
-			return [["恢复 42 点生命。","快捷使用    L3  /  3"],["补满内力，不回复精纯内力。","快捷使用    R3  /  4"]][row]
+			return [["恢复 42 点生命。","行囊确认使用  /  3"],["补满内力，不回复精纯内力。","快捷使用    R3  /  4"]][row]
 		3:
 			if tab==0:return [["单刀轻进，回身挑起，直刺破阵。"],["双刀交错，可衔接空中三斩与坠击。"],["蓄势劈落，擅长破架与击退。"]][row]+["刀身长度    %.2f 米"%g.move.LENGTH[row],"已装备" if row==g.hero.style else "确认换武"]
 			return ["RT        "+g.arts.NAMES[row][0],"LT        "+g.arts.NAMES[row][1],"LT + LB    "+g.arts.NAMES[row][2]]
 		_:
 			if tab==0:return [g.arts.NOTES[row],"当前心法    "+g.arts.TALENTS[g.arts.talent],"三选一，确认切换心法。"]
-			return [g.WEAPONS[g.hero.style]+"    "+["RT / C","LT / Z","LT + LB / X"][row],"消耗  %d  "%g.arts.COST[row]+("内力" if row==0 else "精纯内力"),"命中、弹反与精准闪避积攒精纯内力。"]
+			var forms=[
+				["突进一刀，抢占身位。","三刀连进，收势直刺。","起刀逼近，重斩收势。"],
+				["交错进刀，贴身抢攻。","斜挑接横斩，两刀追身。","四刀连环，旋身斩出最后一击。"],
+				["肩胯前送，重刀压阵。","蓄力劈落，一刀重创架势。","挑起、转体、下劈，三刀逐浪。"]
+			]
+			return [g.WEAPONS[g.hero.style]+"    "+["RT / U","LT / Z","LT + LB / X"][row],"消耗 25 内力" if row==0 else "消耗 %d 格精纯内力"%row,forms[g.hero.style][row],"每格 50 点。命中、弹反、精准闪避和偷袭均可积攒。"]
 
 func draw(u,g):
 	var gold=u.GOLD
@@ -253,7 +263,8 @@ func draw(u,g):
 	u.txt(list[row] if confirm=="" else confirm,635,406,46,gold)
 	u.draw_line(Vector2(636,435),Vector2(1428,435),line,1.)
 	var lines=details(g)
-	for i in lines.size():u.txt(lines[i],636,498+54*i,24,paper,false,u.sans)
+	var spacing=46 if lines.size()>3 else 54
+	for i in lines.size():u.txt(lines[i],636,498+spacing*i,24,paper,false,u.sans)
 	if page==1 and tab==0:
 		for i in 11:
 			var x=650+75*i
@@ -330,7 +341,7 @@ func draw_gear(u,g):
 		var y=535+44*j
 		u.txt(["武技","绝学一","绝学二"][j],1096,y,23,gold)
 		u.txt(g.arts.NAMES[style][j],1228,y,23,paper)
-		u.txt((["RT","LT","LT + LB"] if g.pad else ["C","Z","X"])[j],1426,y,17,muted,true,u.sans)
+		u.txt((["RT","LT","LT + LB"] if g.pad else ["U","Z","X"])[j],1426,y,17,muted,true,u.sans)
 	u.draw_line(Vector2(1095,651),Vector2(1470,651),line,1.)
 	u.txt(CHARMS[accessory],1096,691,24,gold)
 	u.txt(EFFECTS[accessory],1096,728,19,paper,false,u.sans)

@@ -64,7 +64,14 @@ func run():
 	key.pressed=true
 	g._input(key)
 	await physics_frame
-	check(g.mode=="cinema","F prioritizes execution")
+	check(g.mode=="slash" and g.heavy,"F remains heavy near execution")
+	setup("red")
+	g.foe.hp=12
+	key.physical_keycode=KEY_E
+	g._input(key)
+	await physics_frame
+	check(g.mode=="cinema","E prioritizes execution")
+	key.physical_keycode=KEY_F
 	setup("red")
 	g._input(key)
 	await physics_frame

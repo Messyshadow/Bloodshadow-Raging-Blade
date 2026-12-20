@@ -1,12 +1,16 @@
 extends RefCounted
 
 # Each cut runs through the normal swept-blade hit test and has its own victim set.
-const NAMES=[["掠影","寒鸦渡","一线断江"],["错锋","千灯乱","双月回风"],["震山","镇狱三斩","焚关"]]
-const COST=[25,50,65]
+const NAMES=[["掠影","寒鸦渡","一线断江"],["错锋","断月","血影回旋"],["震山","摧岳","沧浪翻天"]]
+const COST=[25,50,100]
+const HIT=5
+const PARRY=22
+const PERFECT=18
+var paid_swing=-1
 const SEQUENCES=[
 	[[2],[0,1,2],[2,3]],
-	[[2],[0,1,0,2],[1,2,3]],
-	[[1],[0,1,3],[2,3]]]
+	[[2],[1,2],[0,3,1,3]],
+	[[1],[3],[1,2,3]]]
 const TALENTS=["回澜","听雨","藏锋"]
 const NOTES=["刀锋命中额外积攒 3 点精纯内力","普通格挡少消耗 5 点内力","绝学伤害提高 15%"]
 var pure=100
@@ -19,7 +23,8 @@ var echo=0
 var line=0
 
 func reset():
-	pure=100
+	pure=0
+	paid_swing=-1
 	talent=0
 	pending=0.
 	stop()
@@ -27,6 +32,11 @@ func reset():
 func stop():
 	kind=-1
 	sequence.clear()
+
+func on_hit(id):
+	if id==paid_swing or kind>0:return
+	paid_swing=id
+	gain(HIT+(3 if talent==0 else 0))
 
 func gain(amount):
 	pure=mini(100,pure+amount)
@@ -59,6 +69,18 @@ func cut(g):
 	h.cut=sequence.pop_front()
 	m.begin(h.style,h.cut)
 	var final=sequence.is_empty()
+	if kind>0 and h.style>0:
+		var keys=[[],[[],["moon_up","moon_cross"],["shade_draw","shade_spin","moon_up","shade_spin"]],[[],["summit"],["tide_lift","tide_turn","tide_drop"]]]
+		var order=keys[h.style][kind]
+		m.name=order[order.size()-sequence.size()-1]
+		if m.name=="summit":
+			m.seconds=1.03
+			m.damage=72
+			m.poise=78
+		if m.name=="shade_spin":
+			m.seconds=.52
+			m.beat=.59
+		if m.name=="moon_cross":m.damage=34
 	m.seconds*=.82 if final else .69
 	m.travel+=.56 if kind==0 else .31
 	m.damage=roundi(m.damage*([1.14,1.28,1.66][kind])*(1.15 if kind>0 and talent==2 else 1.))
@@ -76,7 +98,9 @@ func cut(g):
 	h.contact_phase=m.beat
 	if g.distance()<3.76:h.facing=g.direction()
 	g.action("slash",m.seconds)
-	if kind>0:g.fx.ghost(h)
+	if kind>0:
+		g.fx.ghost(h)
+		if final:g.play("finisher_wind",-11)
 
 func blink(g,x,y):
 	stride=Vector2(signf(x),0.) if absf(x)>=absf(y) else Vector2(0.,-signf(y))
