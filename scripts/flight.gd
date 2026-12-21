@@ -9,6 +9,9 @@ var windup=0.
 var landing_speed=0.
 var descent=0.
 var in_dive=false
+var drop_height=0.
+var cleaver=false
+var crushed_target=null
 var camera_lift=0.
 var airborne_ticks=0
 var peak=0.
@@ -17,6 +20,9 @@ var driving=false
 func reset():
 	held=0.
 	in_dive=false
+	cleaver=false
+	crushed_target=null
+	landing_speed=0.
 	descent=0.
 	airborne_ticks=0
 	driving=false
@@ -33,13 +39,19 @@ func attack(g,key):
 	var height=h.position.y-g.ground(h.position.x)
 	if key=="Dive":
 		in_dive=true
+		cleaver=h.style==2
+		drop_height=height
+		landing_speed=0.
 		descent=0.
 		windup=lerpf(.033,.156,smoothstep(.3,1.68,height))
 		# Compress upward travel without teleporting or resetting horizontal momentum.
 		g.vz=clampf(g.vz*.24,-2.6,2.3)
-		if height<.8:g.vz=minf(g.vz,-1.1)
+		if cleaver:
+			windup=lerpf(.09,.182,smoothstep(.25,2.28,height))
+			g.vz=clampf(g.vz,-.96,1.5)
+		elif height<.8:g.vz=minf(g.vz,-1.1)
 		held=0.
-		g.play("dive",-9)
+		g.play("draw" if cleaver else "dive",-14 if cleaver else -9)
 	else:
 		# Each stroke spends a finite part of its travel suspended.
 		g.vz=clampf(g.vz*(.74 if key=="A1" else .63),-3.6,6.8)
@@ -75,13 +87,23 @@ func plunge(g,dt):
 		g.vz=move_toward(g.vz,0.,dt*17.)
 	else:
 		descent+=dt
-		g.vz=maxf(-TERMINAL,g.vz-DRIVE*dt*(.62+.65*smoothstep(.0,.093,descent)))
+		if cleaver:
+			if descent<=dt:g.play("dive",-7)
+			var drive=lerpf(81.,168.,smoothstep(.0,.115,descent))
+			g.vz=maxf(-30.,g.vz-drive*dt)
+		else:g.vz=maxf(-TERMINAL,g.vz-DRIVE*dt*(.62+.65*smoothstep(.0,.093,descent)))
 	g.vx=move_toward(g.vx,0.,dt*17.)
 	g.move_x(g.vx*dt)
 	var ground_y=g.ground(h.position.x)
 	var height=h.position.y-ground_y
 	h.position.y=maxf(ground_y,h.position.y+g.vz*dt)
-	h.phase=.37*charge+.63*maxf(smoothstep(.0,.111,descent),smoothstep(.0,.8,1.-height))
+	if cleaver:
+		# Spend the first third gathering the blade. Tie the cutting arc to
+		# actual descent so it cannot finish at the apex or hang mid-air.
+		drop_height=maxf(drop_height,height)
+		var fall=clampf(1.-(h.position.y-ground_y)/maxf(.02,drop_height),0.,1.)
+		h.phase=.37*charge+.63*(.24*smoothstep(0.,.16,descent)+.76*fall) if descent>0. else .37*charge
+	else:h.phase=.37*charge+.63*maxf(smoothstep(.0,.111,descent),smoothstep(.0,.8,1.-height))
 	h.aerial=true
 	update_height(g)
 	if h.position.y<=ground_y:
@@ -107,9 +129,14 @@ func connect_hit(g,armored):
 		g.launch=7.4 if key=="A1" else 3.62
 		driving=false
 	else:
-		g.launch=-13. if drop else -8.2
+		g.launch=(-18. if cleaver else -13.) if drop else -8.2
 		driving=true
-		body.crushed=.93 if drop else .63
+		if drop and cleaver:
+			# The first two hit-stop frames preserve the contact silhouette.
+			# Fold the torso under the blade as it drives through to the ground.
+			crushed_target=body
+			body.crushed=.10
+		else:body.crushed=.93 if drop else .63
 	if g.foe.state=="dummy":g.knock=.26 if lift else .38
 	if g.foe.state in ["wait","deflect"]:
 		g.recoil=.3 if lift else .37
@@ -122,7 +149,12 @@ func reaction(g,body,dt):
 	var air=smoothstep(0.,.56,alt)
 	body.toss=lerpf(body.toss,air,1.-exp(-dt*22.))
 	body.tumble=move_toward(body.tumble,1. if driving else 0.,dt*10.)
-	body.crushed=move_toward(body.crushed,0.,dt*3.3)
+	if crushed_target==body:
+		body.crushed=move_toward(body.crushed,.93,dt*16.6)
+		if body.crushed>=.929:crushed_target=null
+	else:
+		crushed_target=null
+		body.crushed=move_toward(body.crushed,0.,dt*3.3)
 	if alt<=.001 and driving:
 		driving=false
 		for side in [-1.,1.]:g.fx.splash(body.position,side)

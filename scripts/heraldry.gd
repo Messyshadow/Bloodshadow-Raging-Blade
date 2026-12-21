@@ -77,5 +77,11 @@ static func fit(b,rank):
 		socket.height=.076
 		b.swords[0].mesh=socket
 	elif rank==3:
-		fitting(b.swords[0],trim,Vector3(.96,.09,0),Vector3(.68,.31,.075),.23)
-		for j in 6:fitting(b.swords[0],dark,Vector3(.77+.078*j,.17+.024*j,0),Vector3(.1,.15,.067),-.58,true)
+		# The Blender origin is the forward fist. Let the existing weapon
+		# bone carry the joined, multi-material mesh without an extra offset.
+		var asset=preload("res://assets/lion_maul.glb").instantiate()
+		var head=asset.find_child("LionMaul",true,false)
+		assert(head is MeshInstance3D)
+		b.swords[0].material_override=null
+		b.swords[0].mesh=head.mesh
+		asset.free()

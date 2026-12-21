@@ -27,6 +27,7 @@ func start():
 		g.active=true
 		g.foe.type="blue" if perfect else "plain"
 		g.legacy=true
+		g.training=perfect
 		g.enemy_state("wind",.4 if perfect else .77)
 		var spread=0.
 		var frozen=0
@@ -37,7 +38,7 @@ func start():
 				if g.foe.t<.289 and not perfect:
 					snap("guard0")
 					Input.action_press("guard")
-				if g.foe.t<.079 and perfect and g.guard_age>1.:g.events["guard"]=.149
+				if g.foe.t<.079 and perfect and g.guard_age>1.:tap_guard()
 				if g.foe.t<.044 and not perfect:snap("guard1")
 			if g.mode=="brace":
 				if g.freeze>0:frozen+=1
@@ -91,3 +92,12 @@ func start():
 		if item is AudioStreamPlayer:item.stop()
 	for i in 15:await process_frame
 	quit(0 if errors.is_empty() else 1)
+
+func tap_guard():
+	var e=InputEventKey.new()
+	e.physical_keycode=KEY_K
+	e.keycode=KEY_K
+	e.pressed=true
+	g._input(e)
+	e.pressed=false
+	g._input(e)

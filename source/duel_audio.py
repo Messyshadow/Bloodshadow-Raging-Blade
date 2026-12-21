@@ -41,6 +41,8 @@ def rush(at,width,center):
             air(2600,7800)*swell(at-.012,width*.48)*.24+
             tone(center*(1.-.47*np.tanh((t-at)/width)))*swell(at,width*.77)*.23)
 def save(name,x,duration,pan=0):
+    if '--qi-only' in sys.argv and name != 'duel_qi':
+        return
     if '--new-only' in sys.argv and not name.startswith('duel_'):
         return
     # Scattered stereo stone reflections. Soft limit transients, fade tails.
@@ -156,3 +158,5 @@ save('duel_ambush',.81*thump(.003,94,.086)+.46*plates(643,.089)+.95*crack(.0)
      +.59*air(256,1181)*env(.022,.079,.013)+.43*air(1449,5129)*swell(.084,.034),.412,-.39)
 save('duel_spear',rush(.119,.042,1422)+.59*air(170,713)*swell(.105,.072)
      +.22*air(2700,7110)*swell(.136,.039),.38,.57)
+# Soft bronze partials and a second higher bead for a full qi cell.
+save('duel_qi',.54*ring(0,584,.13)+.29*ring(.048,876,.119)+.1*air(690,2150)*env(.003,.04),.519,.08)

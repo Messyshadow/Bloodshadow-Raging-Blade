@@ -20,7 +20,8 @@ func go():
 			if test=="no_stop":g.freeze=0
 			if not pressed and test!="miss" and g.foe.t<(.072 if blue else .108):
 				pressed=true
-				g.events["guard" if blue else "evade"]=.15
+				if blue:tap_guard(g)
+				else:g.events.evade=.15
 			await physics_frame
 			if DisplayServer.get_name()!="headless" and variant and f in [6,13,17,20,22,23,24,26,29,31,36,42,48,55,61,70,82]:
 				RenderingServer.frame_post_draw.connect(save.bind(test+str(f)),CONNECT_ONE_SHOT)
@@ -40,3 +41,12 @@ func go():
 	quit()
 func save(key):
 	if DisplayServer.get_name()!="headless":root.get_texture().get_image().save_png("res://qa/"+key+".png")
+
+func tap_guard(g):
+	var e=InputEventKey.new()
+	e.physical_keycode=KEY_K
+	e.keycode=KEY_K
+	e.pressed=true
+	g._input(e)
+	e.pressed=false
+	g._input(e)

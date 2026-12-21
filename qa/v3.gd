@@ -57,8 +57,9 @@ func go():
 	check(g.foe.hp==90 and g.enemies[1].hp==90 and g.hit_count==2,"two independent victims")
 	for f in [6,7]:
 		g.practice("blue")
-		g.guarding=true
-		g.guard_age=(f-1)/60.
+		await physics_frame
+		tap_guard()
+		for j in f:await physics_frame
 		g.resolve_attack()
 		check(g.parries==int(f==6) and g.hp==100,"guard "+str(f))
 		for i in 31:await physics_frame
@@ -73,7 +74,9 @@ func go():
 		g.practice(kind)
 		var countered=false
 		for i in 109:
-			if i==(20 if kind=="blue" else 24):g.events["guard" if kind=="blue" else "evade"]=.15
+			if i==(20 if kind=="blue" else 24):
+				if kind=="blue":tap_guard()
+				else:g.events.evade=.15
 			if i==(40 if kind=="blue" else 52):g.events["light"]=.15
 			await physics_frame
 			if g.mode=="slash" and g.move.name==kind.capitalize():countered=true
@@ -105,3 +108,12 @@ func go():
 	check(g.hero.position.y>0. and not g.single,"single step")
 	print("RESULT ",errors)
 	quit(0 if errors.is_empty() else 1)
+
+func tap_guard():
+	var e=InputEventKey.new()
+	e.physical_keycode=KEY_K
+	e.keycode=KEY_K
+	e.pressed=true
+	g._input(e)
+	e.pressed=false
+	g._input(e)

@@ -32,7 +32,12 @@ func ultimate(second):
 	e.axis=JOY_AXIS_TRIGGER_LEFT
 	e.axis_value=1.
 	g._input(e)
-	if second:button(JOY_BUTTON_LEFT_SHOULDER)
+	if second:
+		e.axis=JOY_AXIS_TRIGGER_RIGHT
+		g._input(e)
+		e.axis_value=0.
+		g._input(e)
+		e.axis=JOY_AXIS_TRIGGER_LEFT
 	e.axis_value=0.
 	g._input(e)
 func place(w,gap,hidden=false):
@@ -76,12 +81,13 @@ func go():
 	for style in [1,2]:
 		for second in [false,true]:
 			dummy(style)
-			g.arts.pure=100
+			g.arts.levels[style]=g.arts.MAX_LEVEL if second else 0
+			g.arts.pure=300
 			mark(g.arts.NAMES[style][2 if second else 1])
 			await frames(20)
 			ultimate(second)
 			await frames(8)
-			check(g.arts.pure==(0 if second else 50),"cost "+str(style,second))
+			check(g.arts.pure==(100 if second else 200),"cost "+str(style,second))
 			var hits=0
 			for i in 182:
 				await physics_frame
@@ -92,23 +98,30 @@ func go():
 			check(g.mode=="idle" and hits==[[2,4],[1,3]][style-1][int(second)],"distinct blade hits "+str(style,second,hits))
 			await frames(19)
 	dummy(1)
-	mark("养气")
 	check(g.arts.pure==0,"empty on restart")
+	g.arts.pure=70
+	mark("养气 · 起始 70")
 	await frames(13)
-	for i in 7:
-		button(JOY_BUTTON_X)
-		await frames(3)
-		for j in 45:
+	for i in 5:
+		if i<3:button(JOY_BUTTON_X)
+		elif i==3:
+			mark("武技 +15")
+			keypress(KEY_CTRL)
+		else:
+			mark("重击 +6")
+			button(JOY_BUTTON_Y)
+		await frames(8 if i==3 else 3)
+		for j in 70:
 			await physics_frame
 			if g.mode=="idle" and g.freeze<=0.:break
 		print("POOL ",g.arts.pure)
-	check(g.arts.pure==56,"seven real blade contacts")
+		check(g.arts.pure==[73,76,79,94,100][i],"blade award "+str(i))
 	snap("pool")
 	await frames(24)
 	mark("释放")
 	ultimate(false)
 	await frames(80)
-	check(g.arts.pure==6,"no ultimate refund")
+	check(g.arts.pure==0,"no ultimate refund")
 	for w in [3,5,8]:
 		var rank=g.squad.groups[w][0].rank
 		for slot in rank:
@@ -223,10 +236,14 @@ func go():
 	keypress(KEY_C)
 	await frames(20)
 	check(g.hero.crouch==0. and not g.hero.crouching,"stand back up")
-	mark("闪避")
+	mark("单按 B  ·  无目标保持原位")
 	button(JOY_BUTTON_B)
+	await frames(38)
+	check(g.mode=="idle","B alone never dodges")
+	mark("RB  ·  普通闪避")
+	button(JOY_BUTTON_RIGHT_SHOULDER)
 	await frames(44)
-	mark("瞬步")
+	mark("LB + 方向 + B  ·  格挡瞬步")
 	Input.action_press("guard")
 	Input.action_press("west")
 	await frames(14)
@@ -240,7 +257,7 @@ func go():
 	check(not g.stealth.target(g),"no boss ambush")
 	button(JOY_BUTTON_B)
 	await frames(2)
-	check(g.mode=="dodge","B fallback")
+	check(g.mode=="idle","B with no interaction stays idle")
 	place(4,1.45,true)
 	Input.action_press("guard")
 	Input.action_press("east")
@@ -255,17 +272,18 @@ func go():
 	Input.action_release("east")
 	check(g.foe.aware,"running alerts sentry")
 	place(0,1.45)
-	g.arts.pure=50
+	g.arts.levels[1]=g.arts.MAX_LEVEL
+	g.arts.pure=100
 	ultimate(true)
 	await frames(10)
-	check(g.arts.pure==50 and g.mode!="slash","no first art fallback")
+	check(g.arts.pure==100 and g.mode!="slash","no first art fallback")
 	place(8,1.68)
 	g.foe.t=.12
 	Input.action_press("guard")
 	for i in 80:
 		await physics_frame
 		if g.mode=="brace":break
-	check(g.hp==100 and g.energy==47,"lion heavy guard takes 53")
+	check(g.hp==100 and g.energy==25,"lion heavy guard takes 75")
 	Input.action_release("guard")
 	place(5,1.6)
 	g.foe.t=.02
@@ -275,11 +293,14 @@ func go():
 	await frames(2)
 	check(prior==1 and g.foe.skill==2,"AI rotates off cooling move")
 	place(0,1.5)
-	g.arts.on_hit(918)
-	g.arts.on_hit(918)
-	check(g.arts.pure==8,"one charge per swing")
-	g.arts.gain(200)
-	check(g.arts.pure==100,"pure capped at two cells")
+	g.move.sequence("L1")
+	g.heavy=false
+	g.swing_id+=1
+	g.arts.on_hit(g)
+	g.arts.on_hit(g)
+	check(g.arts.pure==3,"one charge per swing")
+	g.arts.gain(300)
+	check(g.arts.pure==300,"pure capped at three cells")
 	place(4,1.35,true)
 	g.foe.body.facing=-1.
 	check(not g.stealth.target(g),"front cannot assassinate")

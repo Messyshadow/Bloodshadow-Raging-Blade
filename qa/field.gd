@@ -71,22 +71,28 @@ func go():
 	g.mode="dodge"
 	g.dodge_age=.092
 	g.resolve_attack()
-	check(g.evades==1 and not g.ready_kill() and g.foe.armor==165.,"perfect red dodge cannot bypass posture")
+	check(g.evades==1 and not g.ready_kill() and g.foe.armor==120.,"perfect red dodge cannot bypass posture")
 	place(8,115.6)
 	g.stealth.alert(g)
 	g.foe.body.facing=-1.
 	g.foe.type="blue"
-	g.guard_age=.041
+	g.enemy_state("wind",.38)
+	await frames(2)
+	tap_guard()
+	await frames(3)
 	g.resolve_attack()
 	await frames(43)
-	check(g.foe.armor==130. and not g.ready_kill(),"short parry recovery retains poise loss")
-	g.guard_age=.046
+	check(g.foe.armor==85. and not g.ready_kill(),"short parry recovery retains poise loss")
 	g.foe.type="blue"
+	g.enemy_state("wind",.44)
+	await frames(2)
+	tap_guard()
+	await frames(3)
 	g.resolve_attack()
-	check(g.foe.armor==95.,"successive parries accumulate")
+	check(g.foe.armor==50.,"successive parries accumulate")
 	g.start_move("L1")
 	g.do_hit(g.foe.body.position+Vector3.UP)
-	check(g.foe.armor==83.,"riposte also damages posture")
+	check(g.foe.armor==38.,"riposte also damages posture")
 	place(8,115.6)
 	g.stealth.alert(g)
 	g.foe.hp=12
@@ -96,7 +102,7 @@ func go():
 	press_b()
 	keyboard(KEY_H)
 	await physics_frame
-	check(g.mode=="dodge","B stays dodge if device changes")
+	check(g.mode=="idle","B never dodges if device changes")
 	place(0,-3.5)
 	keyboard(KEY_E)
 	var motion=InputEventJoypadMotion.new()
@@ -110,7 +116,7 @@ func go():
 	press_b()
 	await physics_frame
 	Input.action_release("descend")
-	check(not g.below and g.mode=="dodge","B near hatch keeps sidestep")
+	check(g.below and g.mode!="dodge","down near hatch enters passage even with B")
 	place(2,18.4)
 	g.upper=false
 	g.hero.position.y=2.
@@ -118,7 +124,7 @@ func go():
 	press_b()
 	await physics_frame
 	Input.action_release("ascend")
-	check(not g.climbing and g.mode=="dodge","B near ladder keeps dodge")
+	check(g.climbing and g.mode!="dodge","up near ladder climbs even with B")
 	place(4,g.Encounters.X[4]-4.4)
 	keyboard(KEY_C)
 	await frames(16)
@@ -132,3 +138,12 @@ func go():
 	check(g.squad.defeated==1 and g.foe.aware and g.foe.body.visible and g.foe.slot==1,"remaining guard alerted by ambush")
 	print("RESULT ",failures)
 	quit(0 if failures.is_empty() else 1)
+
+func tap_guard():
+	var e=InputEventKey.new()
+	e.physical_keycode=KEY_K
+	e.keycode=KEY_K
+	e.pressed=true
+	g._input(e)
+	e.pressed=false
+	g._input(e)

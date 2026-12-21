@@ -38,6 +38,21 @@ func burst(at,tint,count):
 		m.rotation.z=a
 		retain(m,randf_range(.115,.416),Vector3(cos(a),sin(a),randf_range(-.47,.47))*randf_range(1.,7.7))
 
+func steel(at,side,perfect,reduced):
+	# Short, gravity-driven flecks leave the actual blade contact in two fans.
+	var count=(8 if perfect else 5) if not reduced else 3
+	for i in count:
+		var a=randf_range(-.55,.93)
+		var dir=Vector3(cos(a)*side*(1. if i%3 else -1.),sin(a),randf_range(-.33,.48)).normalized()
+		var m=MeshInstance3D.new()
+		m.mesh=BoxMesh.new()
+		m.mesh.size=Vector3(randf_range(.034,.125),.009,.009)
+		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.material_override=unlit(Color(2.3,1.19,.42).lerp(Color(1.8,1.65,1.3),randf()*.63))
+		m.position=at+dir*.043
+		m.rotation.z=atan2(dir.y,dir.x)
+		retain(m,randf_range(.105,.203),dir*randf_range(2.16,5.2))
+
 func ghost(actor):
 	for body in [actor.head,actor.trunk]+actor.hips+actor.knees+actor.boots+actor.arms+actor.elbows+actor.swords:
 		if not body.visible:continue

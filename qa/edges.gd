@@ -26,7 +26,10 @@ func run():
 	g.resolve_attack()
 	check(g.hp==100 and g.parries==0 and g.energy==75,"early blue block drains stamina")
 	setup("blue")
-	g.guard_age=.08
+	g.enemy_state("wind",.4)
+	await physics_frame
+	tap_guard()
+	for f in 5:await physics_frame
 	g.resolve_attack()
 	check(g.parries==1 and g.foe.state=="stun","timed blue block breaks guard")
 	setup("red")
@@ -104,3 +107,12 @@ func run():
 	check(g.stage.shards.is_empty() and g.stage.boxes[1].visible,"reset shards")
 	print("FAILED ",failed)
 	quit(0 if failed.is_empty() else 1)
+
+func tap_guard():
+	var e=InputEventKey.new()
+	e.physical_keycode=KEY_K
+	e.keycode=KEY_K
+	e.pressed=true
+	g._input(e)
+	e.pressed=false
+	g._input(e)

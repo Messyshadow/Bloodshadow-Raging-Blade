@@ -50,7 +50,7 @@ func contact(g):
 	var distance=INF
 	for i in (2 if g.hero.style==1 else 1):
 		var edge=g.hero.swords[i]
-		var pair=Geometry3D.get_closest_points_between_segments(edge.global_position,edge.to_global(Vector3(g.move.LENGTH[g.hero.style],.11,0.)),shaft.to_global(Vector3(-.33,0.,0.)),shaft.to_global(Vector3(1.66,0,0) if g.foe.rank==2 else Vector3(1.355,.31,0.)))
+		var pair=Geometry3D.get_closest_points_between_segments(edge.global_position,edge.to_global(Vector3(g.move.LENGTH[g.hero.style],.11,0.)),shaft.to_global(Vector3(-.33,0.,0.)),shaft.to_global(Vector3(1.145,-.32,0.) if g.foe.rank==3 else (Vector3(1.66,0,0) if g.foe.rank==2 else Vector3(1.355,.31,0.))))
 		var gap=pair[0].distance_to(pair[1])
 		if gap<distance:
 			distance=gap
@@ -80,15 +80,12 @@ func start(g,perfect):
 	g.hero.animate(0)
 	g.foe.body.animate(0)
 	var impact=contact(g)
-	g.fx.burst(impact,Color(2.6,1.33,.55),35)
-	g.impact(impact,g.GOLD,.0666,.109)
+	g.clash(impact,perfect)
 	g.shake_time=.12
 	if not perfect:
 		g.play("skid",-9)
 	if perfect:
-		g.fx.burst(impact,g.BLUE,15)
 		g.slow=.044
-		g.fx.shock(impact,g.BLUE)
 		weapon=MeshInstance3D.new()
 		weapon.mesh=g.stage.meshes.Glaive
 		g.add_child(weapon)

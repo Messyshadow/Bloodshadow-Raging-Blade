@@ -51,3 +51,8 @@ mono_crash.*.json
 !/qa/arts.gd
 !/qa/showdown.gd
 !/qa/field.gd
+!/qa/deflect.gd
+!/qa/forge.gd
+!/qa/lens.gd
+!/qa/controls.gd
+!/qa/cleaver.gd

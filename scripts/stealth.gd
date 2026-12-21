@@ -66,15 +66,14 @@ func advance(g,dt):
 	if t>=.45 and not connected:
 		connected=true
 		var at=b.position+Vector3.UP*1.15
-		var loss=mini(sentry.hp-1,roundi(sentry.max*.42)) if sentry.rank else sentry.hp
+		var loss=mini(sentry.hp-1,roundi(sentry.max*.25)) if sentry.rank else sentry.hp
 		sentry.hp-=loss
-		sentry.armor*=.55
+		if sentry.rank:sentry.armor=maxf(0.,sentry.armor-20.)
 		b.hurt_light=.47
 		g.ui.number(at,loss)
 		g.impact(at,g.GOLD,.098,.1)
 		g.fx.split(at,h.facing,true)
 		g.play("duel_ambush",-5)
-		g.arts.gain(15)
 	if connected:
 		b.pose="hurt" if sentry.rank else "fall"
 		b.phase=smoothstep(.45,1.,t)
@@ -83,6 +82,8 @@ func advance(g,dt):
 		alert(g)
 		g.action("idle",0.)
 		h.pose="idle"
-		if sentry.rank:g.enemy_state("wait",.59)
+		if sentry.rank:
+			if sentry.armor<=0.:g.stagger(2.)
+			else:g.enemy_state("wait",.59)
 		else:g.next_wave()
 		sentry=null

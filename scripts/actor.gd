@@ -25,6 +25,7 @@ var library
 var pose = "idle"
 var phase = 0.0
 var pace = 0.0
+var recoil_step=0.
 var cut = 0
 var motion=preload("res://scripts/sword_pose.gd").new()
 var technique="draw"
@@ -155,6 +156,10 @@ func animate(dt):
 		var finish=[-.31,.07,.224,1.26,.625,.05,.161,1.94,.22,.333,.066,-.138,.67,.14]
 		var u=phase/.48
 		for j in 14:stance.append(lerpf(start[j],lift[j],smoothstep(0.,1.,u)) if u<=1. else lerpf(lift[j],finish[j],smoothstep(.48,1.,phase)))
+		if style==2:
+			var grip=Basis(Vector3.UP,-stance[8])*Basis(Vector3.BACK,stance[7])
+			var off=Vector3(stance[4],stance[5],stance[6])-grip.x*.18
+			for component in 3:stance[9+component]=off[component]
 	elif pose=="rebound":
 		var k=Polearm.sample(Polearm.REBOUND,phase)
 		stance=Polearm.grip(k)
@@ -183,6 +188,16 @@ func animate(dt):
 			.14+.912*back-.52*down,-.16+.39*toss,-.072*back,.0])
 	clock += dt
 	var action=technique if pose=="slash" else pose
+	var cleaver=[]
+	if style==2 and not guard and stance.is_empty():
+		if action=="Dive":
+			cleaver=Polearm.sample(motion.CLEAVER_DIVE,phase)
+		elif action=="mountain" and contact_phase>.5:
+			# The short stealth strike also uses "mountain" with an earlier beat.
+			cleaver=Polearm.sample(motion.CLEAVER_HEAVY,phase)
+		elif pose=="land" and last_action in ["Dive","settle"]:
+			action="settle"
+			cleaver=Polearm.sample(motion.CLEAVER_SETTLE,phase)
 	if last_action!=action or dt<=0:
 		entry_rot.clear()
 		for joint in arm_chain:entry_rot.append(joint.basis)
@@ -268,14 +283,18 @@ func animate(dt):
 			lean = .166*sin(t*PI)-.391*smoothstep(.77,1.,t)
 			dip += .08*t
 		"slash":
-			motion.evaluate(technique,t,contact_phase,style)
-			var k=motion.key
-			lean=lerpf(lean,k[5],motion.amount)
-			dip=lerpf(dip,k[6],motion.amount)
-			twist=lerpf(twist,k[7],motion.amount)
-			step=.96+.68*motion.weight
-			dip+=.062+.066*motion.weight
-			rotation.y+=motion.turn
+			if cleaver.is_empty():
+				motion.evaluate(technique,t,contact_phase,style)
+				var k=motion.key
+				lean=lerpf(lean,k[5],motion.amount)
+				dip=lerpf(dip,k[6],motion.amount)
+				twist=lerpf(twist,k[7],motion.amount)
+				step=.96+.68*motion.weight
+				dip+=.062+.066*motion.weight
+				rotation.y+=motion.turn
+			else:
+				motion.dual=false
+				motion.weight=smoothstep(.36,.77,t)
 			rear=-.69
 			arm=.41
 		"pinned":
@@ -337,6 +356,10 @@ func animate(dt):
 			back = .54
 			step = .03
 			dip = .095
+	if not cleaver.is_empty():
+		lean=cleaver[6]
+		dip=cleaver[7]
+		twist=cleaver[8]
 	var rise=0.
 	var foot_x=position.x
 	for stair in [35.,75.,107.,139.]:
@@ -344,7 +367,7 @@ func animate(dt):
 			rise=5.4 if stair==35. else 7.4+2.*floorf((stair-75.)/32.)
 			foot_x=position.x-stair+5.
 			break
-	var stairs=foot_x>4.49 and foot_x<9.51 and position.y>=rise and position.y<rise+2.1 and pose!="air"
+	var stairs=foot_x>4.49 and foot_x<9.51 and position.y>=rise and position.y<rise+2.1 and pose!="air" and not (action=="Dive" and style==2 and t<1.)
 	if stairs:
 		dip+=.025
 		if pose=="idle":
@@ -372,10 +395,11 @@ func animate(dt):
 		dip=stance[2]
 		step=stance[3]
 	var blend=1. if dt==0. else 1.-exp(-dt*(48. if striking or pose in ["hurt","fall","deflect"] else 19.))
-	if not stance.is_empty():blend=1.
+	if not stance.is_empty() or not cleaver.is_empty():blend=1.
 	torso_state=torso_state.lerp(Vector3(lean,twist,dip),blend)
 	var shift_x=stance[14] if stance.size()>14 else 0.
 	trunk.position.x=shift_x if stance.size()>14 else move_toward(trunk.position.x,0.,dt*1.8) if dt>0 else 0.
+	if not cleaver.is_empty():trunk.position.x=cleaver[9]
 	trunk.position.y=.965-torso_state.z
 	if pose=="retreat":trunk.position.y+=.132*sin(PI*clampf((phase*30.-5.)/14.,0.,1.))
 	dip=torso_state.z
@@ -421,6 +445,19 @@ func animate(dt):
 		if pose=="air_step":lift=.34 if i==0 else .17
 		var offset=aim*.389 if feet.is_empty() else feet[i]
 		var toe_roll=0.
+		if not cleaver.is_empty():
+			# Feet are authored relative to the root so the hips can fold
+			# through the landing while both soles remain planted.
+			offset=cleaver[10+i]-trunk.position.x
+			lift=cleaver[12+i]
+			toe_roll=lift*(.47 if i==0 else -1.1)
+		if pose=="rebound":
+			# Move the rear foot first. Cancel root travel on the support foot.
+			var progress=clampf((phase-.29)/.39,0.,1.) if i==0 else clampf(phase/.31,0.,1.)
+			var lift_arc=sin(PI*progress)
+			offset=side*.44+recoil_step*(smoothstep(0.,.5,phase)-smoothstep(0.,1.,progress))
+			lift=.121*lift_arc
+			toe_roll=.21*lift_arc*(1.-2.*progress)
 		if braced:
 			var u=fposmod(guard_phase+.5*i,1.)
 			var swing=sin(PI*minf(u*2.,1.))
@@ -440,9 +477,9 @@ func animate(dt):
 				lift+=toss*(.116 if i==0 else .267)
 				offset+=toss*(.22 if i==0 else .11)
 			offset-=trunk.position.x
-			if stance.size()>15 and i==0:lift+=stance[15]
+			if stance.size()>15 and i==0 and pose!="rebound":lift+=stance[15]
 		if stairs:
-			var contact=foot_x+facing*offset+.089
+			var contact=foot_x+facing*(offset+(0. if cleaver.is_empty() else trunk.position.x))+.089
 			var height=clampf(ceilf((contact-5.)*3.)/6.,0.,2.)
 			lift+=(height+rise-position.y)/scale.y
 		var drop=.867-dip-lift
@@ -480,6 +517,12 @@ func animate(dt):
 				goal=lead-shaft.x*(.512*i)
 			motion.reach(self,i,goal,Basis(Vector3.UP,-stance[j+4])*Basis(Vector3.BACK,stance[j+3]),1.)
 		swords[0].visible=not disarmed
+	elif not cleaver.is_empty():
+		motion.cleaver_grip(self,Vector3(cleaver[1],cleaver[2],cleaver[3]),cleaver[4],cleaver[5])
+	elif pose=="air" and style==2 and not guard:
+		var raise=1.-smoothstep(.1,10.,absf(rise_speed))
+		var hand=Vector3(.39,-.27,.14).lerp(Vector3(.45,.01,.12),raise)
+		motion.cleaver_grip(self,hand,lerpf(.08,.85,raise),-.09)
 	elif striking:
 		motion.solve(self)
 	elif pose in ["idle","deflect","block","wind"]:
@@ -539,7 +582,12 @@ func animate(dt):
 		elif pose!="wind":
 			motion.reach(self,1,mid+Vector3(-.379+.32*walk,-.249+.073*breath,-.253),
 				Basis(Vector3.BACK,-2.66+.168*walk+.093*shift),.94)
-	if entry<1. and stance.is_empty():
+	if entry<1. and pose in ["parry","rebound"]:
+		# Preserve the incoming grip on the impact frame, release over three ticks.
+		for i in arm_chain.size():
+			var joint=arm_chain[i]
+			joint.basis=entry_rot[i].slerp(joint.basis,smoothstep(0.,.39,entry)).orthonormalized()
+	elif entry<1. and stance.is_empty() and cleaver.is_empty() and not (pose=="air" and style==2):
 		for i in arm_chain.size():
 			var joint=arm_chain[i]
 			joint.basis=entry_rot[i].slerp(joint.basis,smoothstep(0.,1.,entry)).orthonormalized()

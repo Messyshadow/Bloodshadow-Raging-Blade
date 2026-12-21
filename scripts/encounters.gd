@@ -281,7 +281,7 @@ func hit(g,points,blast=false):
 		else:
 			at=g.move.contact(b,points)
 		if at==null:continue
-		var damage=mini(e.hp,20 if blast else g.move.damage)
+		var damage=mini(e.hp,(24 if g.flight.cleaver else 20) if blast else g.move.damage)
 		e.hp-=damage
 		if e.rank and e.armor>0.:
 			e.armor=maxf(0.,e.armor-g.move.poise)
@@ -308,7 +308,7 @@ func hit(g,points,blast=false):
 		g.hit_count+=1
 		g.ui.number(at,damage)
 		g.fx.split(at,side,force)
-		g.arts.on_hit(g.swing_id)
+		g.arts.on_hit(g) # Shared with the leader so a sweep only pays once.
 		if g.freeze<=0.:
 			g.impact(at,g.GOLD,g.move.stop,.083 if force else .038)
 			g.pulse=Vector3(.038*side,-.047 if force else .024,.31 if force else .12)

@@ -2,46 +2,134 @@ extends RefCounted
 
 # Each cut runs through the normal swept-blade hit test and has its own victim set.
 const NAMES=[["掠影","寒鸦渡","一线断江"],["错锋","断月","血影回旋"],["震山","摧岳","沧浪翻天"]]
-const COST=[25,50,100]
-const HIT=5
-const PARRY=22
-const PERFECT=18
+const CELL=100
+const CAP=3*CELL
+const COST=[25,CELL,2*CELL]
+const MAX_LEVEL=20
+const WEAPON_IDS=["fang","hooks","cleaver"]
+var levels=[0,0,0]
+var progress_file="user://bloodshadow_forge.cfg"
+const SWAP_WINDOW=1.2
+var swapped=false
+var swap_time=0.
 var paid_swing=-1
 const SEQUENCES=[
 	[[2],[0,1,2],[2,3]],
 	[[2],[1,2],[0,3,1,3]],
 	[[1],[3],[1,2,3]]]
 const TALENTS=["回澜","听雨","藏锋"]
-const NOTES=["刀锋命中额外积攒 3 点精纯内力","普通格挡少消耗 5 点内力","绝学伤害提高 15%"]
-var pure=100
+const NOTES=["普通内力每秒额外恢复 3 点","普通格挡少消耗 5 点内力","绝学伤害提高 15%"]
+var pure=0
 var talent=0
 var kind=-1
 var sequence=[]
+const CHORD_WINDOW=.09
 var pending=0.
+var pending_action=""
+var pending_device=""
 var stride=Vector2.ZERO
 var echo=0
 var line=0
 
+func load_forge():
+	# Persistent weapon progress is independent of run state and system settings.
+	var file=ConfigFile.new()
+	levels.fill(0)
+	if file.load(progress_file)!=OK:return
+	for i in WEAPON_IDS.size():
+		var value=file.get_value("forge",WEAPON_IDS[i],0)
+		if value is int:levels[i]=clampi(value,0,MAX_LEVEL)
+
+func unlocked(style):
+	return levels[style]>=MAX_LEVEL
+
+func forge(style):
+	if unlocked(style):return false
+	var file=ConfigFile.new()
+	for i in WEAPON_IDS.size():
+		file.set_value("forge",WEAPON_IDS[i],levels[i]+int(i==style))
+	if file.save(progress_file)!=OK:return false
+	levels[style]+=1
+	return true
+
 func reset():
 	pure=0
 	paid_swing=-1
+	swapped=false
+	swap_time=0.
 	talent=0
-	pending=0.
+	clear_chord()
 	stop()
 
 func stop():
 	kind=-1
 	sequence.clear()
 
-func on_hit(id):
-	if id==paid_swing or kind>0:return
-	paid_swing=id
-	gain(HIT+(3 if talent==0 else 0))
+func on_swap():
+	swapped=true
+	swap_time=SWAP_WINDOW
+
+func tick(dt):
+	if not swapped:return
+	swap_time=maxf(0.,swap_time-dt)
+	if swap_time<=.00001:swapped=false
+
+func on_hit(g):
+	# The whole sweep (including a landing shockwave) owns a single award.
+	if g.swing_id==paid_swing:return
+	paid_swing=g.swing_id
+	var first_after_swap=swapped and swap_time>0.
+	swapped=false
+	swap_time=0.
+	if kind>0:return
+	if kind==0:gain(15)
+	elif g.move.name in ["Blue","Red"]:gain(12)
+	elif first_after_swap:gain(10)
+	elif g.move.name=="Dive":gain(8)
+	elif g.move.name in ["A1","A2","A3"]:gain(4)
+	else:gain(6 if g.heavy else 3)
 
 func gain(amount):
-	pure=mini(100,pure+amount)
+	pure=clampi(pure+amount,0,CAP)
+
+func clear_chord():
+	pending=0.
+	pending_action=""
+	pending_device=""
+
+func trigger(g,action,device):
+	# Both triggers need the same grace period. A second controller or
+	# keyboard cannot complete an unrelated player's input.
+	if g.events.has("art2"):return
+	if pending>0.:
+		if device==pending_device and action!=pending_action:queue_ultimate(g)
+		return
+	pending=CHORD_WINDOW
+	pending_action=action
+	pending_device=device
+
+func advance_input(g,real):
+	if pending<=0.:return
+	pending-=real
+	if pending<=.00001:
+		g.events[pending_action]=.15
+		clear_chord()
+
+func consume_chord(g):
+	clear_chord()
+	g.events.erase("art1")
+	g.events.erase("skill")
+
+func queue_ultimate(g):
+	consume_chord(g)
+	g.events.art2=.15
 
 func request(g,which):
+	if which==2:
+		consume_chord(g)
+		if not unlocked(g.hero.style):
+			g.ui.announce("%s +%d  ·  强化至 +%d 解锁%s"%[g.WEAPONS[g.hero.style],levels[g.hero.style],MAX_LEVEL,NAMES[g.hero.style][2]],g.GOLD)
+			return
 	if which==0:
 		if g.energy<COST[0]:
 			g.ui.announce("内力不足",g.JADE)

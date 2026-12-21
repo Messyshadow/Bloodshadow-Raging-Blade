@@ -37,6 +37,9 @@ func place(kind="dummy"):
 
 func go():
 	g=load("res://stage.tscn").instantiate()
+	g.book.settings_file="user://qa_arts_settings.cfg"
+	g.arts.progress_file="user://qa_arts_forge.cfg"
+	check(ConfigFile.new().save(g.book.settings_file)==OK,"isolated settings save")
 	root.add_child(g)
 	g.set_process_input(false)
 	if visual:root.unfocusable=true
@@ -109,7 +112,7 @@ func go():
 	trigger(JOY_AXIS_TRIGGER_LEFT)
 	await wait_frames(9)
 	trigger(JOY_AXIS_TRIGGER_LEFT,0.)
-	check(g.hero.style==2 and g.arts.pure==100 and g.events.is_empty(),"equip / no trigger bleed")
+	check(g.hero.style==2 and g.arts.pure==300 and g.events.is_empty(),"equip / no trigger bleed")
 	for line in [1,0,-1,2]:
 		print("BLOCK ",line," ",Engine.get_physics_frames())
 		place("blue" if line==1 else "plain")
@@ -143,15 +146,17 @@ func go():
 		for kind in 3:
 			place()
 			g.hero.equip(style)
+			g.arts.levels[style]=g.arts.MAX_LEVEL if kind==2 else 0
 			print("ART ",style," ",kind," ",Engine.get_physics_frames())
 			await wait_frames(9)
 			trigger(JOY_AXIS_TRIGGER_RIGHT if kind==0 else JOY_AXIS_TRIGGER_LEFT)
 			if kind==2:
 				await wait_frames(2)
-				button(JOY_BUTTON_LEFT_SHOULDER)
+				trigger(JOY_AXIS_TRIGGER_RIGHT)
+				trigger(JOY_AXIS_TRIGGER_RIGHT,0.)
 			trigger(JOY_AXIS_TRIGGER_RIGHT if kind==0 else JOY_AXIS_TRIGGER_LEFT,0.)
 			await wait_frames(8)
-			check(g.arts.kind==kind and g.arts.pure==[100,50,0][kind] and g.energy==(75 if kind==0 else 100),"spend %d/%d"%[style,kind])
+			check(g.arts.kind==kind and g.arts.pure==[300,200,100][kind] and g.energy==(75 if kind==0 else 100),"spend %d/%d"%[style,kind])
 			var hits=0
 			for i in 162:
 				await physics_frame
@@ -173,18 +178,54 @@ func go():
 	await physics_frame
 	check(g.mode=="slash" and g.energy>=2,"free heavy")
 	place()
+	g.arts.levels[1]=g.arts.MAX_LEVEL
+	trigger(JOY_AXIS_TRIGGER_RIGHT)
+	await wait_frames(2)
+	trigger(JOY_AXIS_TRIGGER_LEFT)
+	trigger(JOY_AXIS_TRIGGER_RIGHT,0.)
+	trigger(JOY_AXIS_TRIGGER_LEFT,0.)
+	await wait_frames(2)
+	check(g.arts.kind==2 and not g.guarding and g.arts.pure==100,"RT first chord consumes both triggers")
+	place()
+	g.arts.levels[1]=g.arts.MAX_LEVEL
 	button(JOY_BUTTON_LEFT_SHOULDER)
 	trigger(JOY_AXIS_TRIGGER_LEFT)
 	trigger(JOY_AXIS_TRIGGER_LEFT,0.)
-	await wait_frames(2)
-	check(g.arts.kind==2 and not g.guarding and g.arts.pure==0,"LB first chord consumes guard")
-	place()
-	Input.action_press("guard")
-	trigger(JOY_AXIS_TRIGGER_LEFT)
-	trigger(JOY_AXIS_TRIGGER_LEFT,0.)
-	await wait_frames(2)
-	Input.action_release("guard")
-	check(g.arts.kind==2 and g.arts.pure==0,"held LB chord")
+	await wait_frames(9)
+	check(g.arts.kind==1 and g.arts.pure==200,"LB is not a trigger")
+	# Pay when the move starts, earn only on a real, unique blade contact.
+	for key in ["light","heavy","skill","art1","art2"]:
+		place()
+		g.arts.levels[1]=g.arts.MAX_LEVEL
+		g.hero.position.x=g.foe.body.position.x-7.
+		g.arts.pure=230
+		g.events[key]=.15
+		await physics_frame
+		check(g.mode=="slash" and g.energy==(75 if key=="skill" else 100),"ordinary cost "+key)
+		await wait_frames(146)
+		var cost={"art1":100,"art2":200}.get(key,0)
+		print("MISS ",key," ",g.distance()," ",g.foe.hp," ",g.arts.pure," ",g.hero.style)
+		check(g.foe.hp==185 and g.arts.pure==230-cost,"miss gives no charge "+key)
+	for delay in [5,76]:
+		place()
+		g.arts.pure=0
+		button(JOY_BUTTON_DPAD_RIGHT)
+		await wait_frames(delay)
+		check(g.hero.style==0 and g.arts.pure==0,"weapon swap alone")
+		button(JOY_BUTTON_X)
+		await wait_frames(38)
+		print("SWAP ",delay," ",g.arts.pure," ",g.foe.hp)
+		check(g.foe.hp<185 and g.arts.pure==(10 if delay==5 else 3),"swap hit window "+str(delay))
+	for key in ["light","heavy"]:
+		place()
+		g.arts.pure=0
+		g.hero.position.x=g.foe.body.position.x-1.28
+		g.events.leap=.15
+		await wait_frames(5)
+		g.events[key]=.15
+		await wait_frames(53)
+		print("AIR ",key," ",g.foe.hp," ",g.arts.pure," ",g.move.name," ",g.distance())
+		check(g.foe.hp<185 and g.arts.pure==(4 if key=="light" else 8),"air charge "+key)
 	g.set_physics_process(false)
 	for item in g.get_children():
 		if item is AudioStreamPlayer:item.stop()

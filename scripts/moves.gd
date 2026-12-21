@@ -64,6 +64,20 @@ func sequence(key):
 	hand=1 if key in ["L2","A2","M3"] else 0
 	index=2 if key in ["L3","A3","M4"] else (3 if strong else hand)
 
+func cleaver_dive():
+	# Use a private timing row. The dual-blade air chain shares rows["Dive"].
+	spec=spec.duplicate()
+	spec[0]=60
+	spec[5]=61
+	spec[10]=31
+	seconds=1.
+	beat=.81
+	damage=54
+	poise=62
+	push=.79
+	length=LENGTH[2]
+	stop=2./60.-.00001
+
 func frame(phase):
 	return floori(phase*seconds*60.+.0001)+1
 

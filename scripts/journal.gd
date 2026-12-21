@@ -4,8 +4,8 @@ const PAGES=["系统","地图","行囊","装备","武学"]
 const TABS=[["暂停","设置","操作"],["山关","战绩"],["丹药","行囊"],["兵器","饰品"],["心法","绝学"]]
 const ORDER=[0,1,3,4,2]
 const CHARMS=["青玉扣","赤铜印","玄铁环"]
-const EFFECTS=["内力每秒多恢复 4 点","精准闪避额外积攒 8 点精纯内力","格挡后滑距离减少 15 厘米"]
-const FILE="user://bloodshadow.cfg"
+const EFFECTS=["内力每秒多恢复 4 点","精准闪避后恢复 8 点普通内力","格挡后滑距离减少 15 厘米"]
+var settings_file="user://bloodshadow.cfg"
 var display=preload("res://scripts/showcase.gd").new()
 var focus={}
 var charm=0
@@ -19,8 +19,9 @@ var suppress_lb=false
 var note=""
 
 func load_settings(g):
+	g.arts.load_forge()
 	var file=ConfigFile.new()
-	if file.load(FILE)!=OK:return
+	if file.load(settings_file)!=OK:return
 	g.no_shake=file.get_value("options","still",false)
 	g.subtle=file.get_value("options","subtle",false)
 	g.muted=file.get_value("options","mute",false)
@@ -32,7 +33,7 @@ func save_settings(g):
 	var file=ConfigFile.new()
 	var flags={"still":g.no_shake,"subtle":g.subtle,"mute":g.muted,"fullscreen":fullscreen()}
 	for flag in flags:file.set_value("options",flag,flags[flag])
-	if file.save(FILE)!=OK:note="设置未能写入"
+	if file.save(settings_file)!=OK:note="设置未能写入"
 
 func remember():
 	if confirm=="":focus[Vector2i(page,tab)]=row
@@ -47,7 +48,7 @@ func update(g,dt):
 func show_page(g,index):
 	if g.paused:remember()
 	g.paused=true
-	g.arts.pending=0.
+	g.arts.clear_chord()
 	g.events.clear()
 	page=posmod(index,PAGES.size())
 	tab=focus.get(page,1 if page==0 else 0)
@@ -69,8 +70,20 @@ func close(g):
 
 func handle(g,e):
 	if e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_SHOULDER:
-		suppress_lb=e.pressed and (g.paused or g.arts.pending>0.)
+		suppress_lb=e.pressed and g.paused
+	elif (e is InputEventKey or e is InputEventMouseButton) and e.is_action("guard"):
+		suppress_lb=false
 	if g.paused and page==3:
+		if tab==0 and confirm=="" and e.is_action_pressed("heavy"):
+			if g.arts.unlocked(row):
+				note="此兵器已强化至上限"
+			elif g.arts.forge(row):
+				note=g.WEAPONS[row]+"  +%d"%g.arts.levels[row]
+				if g.arts.unlocked(row):note+="    已解锁 · "+g.arts.NAMES[row][2]
+				g.play("shift",-15)
+			else:note="无法保存，本次强化未生效"
+			g.ui.queue_redraw()
+			return true
 		if e is InputEventJoypadMotion and e.axis==JOY_AXIS_RIGHT_X:
 			display.spin=e.axis_value if absf(e.axis_value)>.16 else 0.
 			return true
@@ -81,32 +94,27 @@ func handle(g,e):
 			display.zoom=not display.zoom
 			return true
 	var key=KEY_NONE
-	if e is InputEventKey and e.pressed and not e.echo:key=e.keycode
+	if e is InputEventKey and e.pressed and not e.echo:key=KEY_TAB if e.keycode==KEY_M else e.keycode
 	if e is InputEventJoypadButton and e.pressed:
 		key={JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_TAB,JOY_BUTTON_A:KEY_ENTER,
 			JOY_BUTTON_B:KEY_BACKSPACE,JOY_BUTTON_LEFT_SHOULDER:KEY_Q,JOY_BUTTON_RIGHT_SHOULDER:KEY_E,
 			JOY_BUTTON_DPAD_UP:KEY_W,JOY_BUTTON_DPAD_DOWN:KEY_S,
 			JOY_BUTTON_DPAD_LEFT:KEY_A,JOY_BUTTON_DPAD_RIGHT:KEY_D}.get(e.button_index,KEY_NONE)
 		if not g.paused and e.button_index in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT] and Input.is_action_pressed("guard"):return true
-		if not g.paused and e.button_index==JOY_BUTTON_LEFT_SHOULDER and g.arts.pending>0.:
-			g.events.art2=.15
-			g.arts.pending=0.
-			return true
 	if e is InputEventJoypadMotion and e.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT,JOY_AXIS_LEFT_Y]:
 		var axis=e.axis
 		var value=e.axis_value
-		if absf(value)<.27:axes[axis]=0
-		if absf(value)>.58 and axes.get(axis,0)!=signf(value):
-			axes[axis]=signf(value)
+		var id=Vector2i(e.device,axis)
+		if absf(value)<.27:axes.erase(id)
+		if absf(value)>.58 and axes.get(id,0)!=signf(value):
+			axes[id]=signf(value)
 			if axis==JOY_AXIS_LEFT_Y:key=KEY_S if value>0. else KEY_W
 			elif value>0.:
 				if g.paused:key=KEY_A if axis==JOY_AXIS_TRIGGER_LEFT else KEY_D
-				elif axis==JOY_AXIS_TRIGGER_RIGHT:g.events.skill=.15
-				elif Input.is_action_pressed("guard") or g.events.has("guard"):
-					suppress_lb=true
-					g.events.erase("guard")
-					g.events.art2=.15
-				else:g.arts.pending=.09
+				else:
+					var other=JOY_AXIS_TRIGGER_RIGHT if axis==JOY_AXIS_TRIGGER_LEFT else JOY_AXIS_TRIGGER_LEFT
+					if g.arts.pending>0. or axes.get(Vector2i(e.device,other),0)<=0:
+						g.arts.trigger(g,"art1" if axis==JOY_AXIS_TRIGGER_LEFT else "skill","pad"+str(e.device))
 	if not g.paused:
 		if key in [KEY_ESCAPE,KEY_TAB] and g.ended=="":
 			show_page(g,0 if key==KEY_ESCAPE else 1)
@@ -177,6 +185,7 @@ func choose(g):
 			charm=row
 			note="已佩戴 · "+CHARMS[row]
 		elif page==3:
+			if row!=g.hero.style:g.arts.on_swap()
 			g.hero.equip(row)
 			g.combo=0
 			g.play("shift",-11)
@@ -194,18 +203,18 @@ func details(g):
 			if tab==0:return [["月夜雨急，前路尚远。","继续当前战斗。"],["调整画面、镜头与音量。"],["从烬雨关重新出发。"],["离开烬雨关，返回桌面。"]][row]
 			if tab==1:return [["命中时镜头随刀势震动。"],["降低红蓝蓄力和命中闪光。"],["关闭全部游戏声音。"],["在窗口与全屏之间切换。"]][row]
 			return [
-				["X 轻击    Y 重击    B 处决或暗杀","RT 武技    LT 绝技    LT + LB 终极绝技","键鼠    左键 / F / E      U / Z / X"],
-				["LB 格挡    RB 闪避    A 跳跃","按住 LB，推方向按 B 优先瞬步。无目标时单按 B 闪避。","键鼠    右键 / Shift / 空格     瞬步用右键 + 方向 + E"],
+				["X 轻击    Y 重击    B 处决或暗杀","RT 武技    LT 绝技    LT + RT 终极绝技","键鼠    左键 / F / E      Ctrl / Q / Ctrl + Q","在装备页按 Y 或 F 强化选中的兵器，+20 解锁该兵器的终极绝技。"],
+				["LB 格挡    RB 闪避    A 跳跃","按住 LB，推方向按 B 优先瞬步。B 只在有目标时互动。","键鼠    右键 / Shift / 空格     瞬步用右键 + 方向 + E"],
 				["按 LS 或 C 蹲下，再按一次起身。从背后轻步靠近。","看到白色圆标，按 B 或 E 暗杀。精英受重创，首领免疫。","击破精英架势后，靠近跪地目标按 B 或 E 处决。"],
-				["十字键左右换武    R3 归元    回春丹在行囊使用","Menu 系统设置    View 地图与行囊","键鼠    滚轮换武    3 回春    4 归元    Esc 系统    Tab 地图"]
+				["十字键左右换武    R3 归元    回春丹在行囊使用","Menu 系统设置    View 地图与行囊","键鼠    1 换武    R 回春    T 归元    Esc 系统    M 地图"]
 			][row]
 		1:return ["第 %02d 关   ·   %s"%[g.wave+1,g.Encounters.TITLE[g.wave]],"已击败   %d / %d"%[g.squad.defeated,g.squad.total],"弹反   %d      鬼步   %d      处决   %d"%[g.parries,g.evades,g.executions]]
 		2:
 			if tab==1:return ["井口向下，沿暗渠寻找蓝灯。","补给已取" if not g.stage.stash.visible else "补给尚在"]
-			return [["恢复 42 点生命。","行囊确认使用  /  3"],["补满内力，不回复精纯内力。","快捷使用    R3  /  4"]][row]
+			return [["恢复 42 点生命。","行囊确认使用  /  R"],["补满内力，不回复精纯内力。","快捷使用    R3  /  T"]][row]
 		3:
 			if tab==0:return [["单刀轻进，回身挑起，直刺破阵。"],["双刀交错，可衔接空中三斩与坠击。"],["蓄势劈落，擅长破架与击退。"]][row]+["刀身长度    %.2f 米"%g.move.LENGTH[row],"已装备" if row==g.hero.style else "确认换武"]
-			return ["RT        "+g.arts.NAMES[row][0],"LT        "+g.arts.NAMES[row][1],"LT + LB    "+g.arts.NAMES[row][2]]
+			return ["RT        "+g.arts.NAMES[row][0],"LT        "+g.arts.NAMES[row][1],"LT + RT    "+g.arts.NAMES[row][2]]
 		_:
 			if tab==0:return [g.arts.NOTES[row],"当前心法    "+g.arts.TALENTS[g.arts.talent],"三选一，确认切换心法。"]
 			var forms=[
@@ -213,7 +222,16 @@ func details(g):
 				["交错进刀，贴身抢攻。","斜挑接横斩，两刀追身。","四刀连环，旋身斩出最后一击。"],
 				["肩胯前送，重刀压阵。","蓄力劈落，一刀重创架势。","挑起、转体、下劈，三刀逐浪。"]
 			]
-			return [g.WEAPONS[g.hero.style]+"    "+["RT / U","LT / Z","LT + LB / X"][row],"消耗 25 内力" if row==0 else "消耗 %d 格精纯内力"%row,forms[g.hero.style][row],"每格 50 点。命中、弹反、精准闪避和偷袭均可积攒。"]
+			var style=g.hero.style
+			var cost="消耗 25 内力" if row==0 else "消耗 %d 格精纯内力"%row
+			if row==1:cost+="    无需强化"
+			if row==2:cost+="    "+forge_status(g,style)
+			var tip="每格 100 点，最多三格。绝技命中不会积攒精纯内力。"
+			if row==2 and not g.arts.unlocked(style):tip="在装备页选中这把兵器，按 Y 或 F 强化。"
+			return [g.WEAPONS[style]+"  +%d    "%g.arts.levels[style]+["RT / Ctrl","LT / Q","LT + RT / Ctrl + Q"][row],cost,forms[style][row],tip]
+
+func forge_status(g,style):
+	return "终极绝技已解锁" if g.arts.unlocked(style) else "强化至 +%d 解锁终极绝技"%g.arts.MAX_LEVEL
 
 func draw(u,g):
 	var gold=u.GOLD
@@ -258,6 +276,9 @@ func draw(u,g):
 			u.draw_rect(Rect2(101,y-48,4,69),gold)
 			u.diamond(151,y-12,7,gold)
 		u.txt(list[i],188,y,32,paper if i==row else dim)
+		if page==4 and tab==1 and i==2:
+			var ready=g.arts.unlocked(g.hero.style)
+			u.txt("已解锁" if ready else "未解锁",446,y,21,gold if ready else dim,true,u.sans)
 		if page==0 and tab==1:
 			u.txt("开" if [not g.no_shake,g.subtle,g.muted,fullscreen()][i] else "关",454,y,27,gold)
 	u.txt(list[row] if confirm=="" else confirm,635,406,46,gold)
@@ -280,7 +301,7 @@ func draw(u,g):
 			u.diamond(x,677,24,u.FIRE if i==g.arts.talent else ink)
 			u.txt(g.arts.TALENTS[i][0],x,686,26,paper,true)
 	else:
-		u.txt("生命  %d       内力  %d       精纯内力  %d"%[g.hp,int(g.energy),g.arts.pure],638,690,23,gold)
+		u.txt("生命  %d       内力  %d       精纯内力  %d / %d"%[g.hp,int(g.energy),g.arts.pure,g.arts.CAP],638,690,23,gold)
 	footer(u,g)
 
 func footer(u,g):
@@ -291,6 +312,8 @@ func footer(u,g):
 	u.draw_set_transform(Vector2.ZERO)
 	u.draw_line(Vector2(100,790),Vector2(1500,790),line,1.)
 	u.txt(note if note!="" else "烬雨关    /    "+g.Encounters.TITLE[g.wave],108,848,25,gold)
+	if page==3 and tab==0:
+		u.txt("已达上限" if g.arts.unlocked(row) else ("Y  强化一级" if pad else "F  强化一级"),670,848,22,gold,true,u.sans)
 	u.txt("十字键上下  选择       A  确认       B  返回" if pad else "W / S  选择       Enter  确认       Esc  返回",1133,848,22,paper,true,u.sans)
 
 func draw_gear(u,g):
@@ -320,6 +343,7 @@ func draw_gear(u,g):
 					u.draw_line(Vector2(136+j*5,y-4),Vector2(144+j*5,y-15),gold,3. if i==2 else 1.4,true)
 			else:u.draw_circle(Vector2(141,y-9),6,[g.JADE,u.FIRE,muted][i])
 			u.txt((g.WEAPONS if section==0 else CHARMS)[i],174,y,24,paper if active else muted)
+			if section==0:u.txt("+%d"%g.arts.levels[i],313,y,20,gold if g.arts.unlocked(i) or active else muted,true,u.sans)
 			if selected==i:u.txt("已装",373,y,17,gold)
 	var center=Vector2(755,503)
 	for i in 30:
@@ -331,6 +355,7 @@ func draw_gear(u,g):
 	if display.view:u.draw_texture_rect(display.view.get_texture(),Rect2(483,232,544,544),false)
 	u.txt("右摇杆 旋转     R3 切换展示" if g.pad else "J / L 旋转     V 切换展示",755,759,20,gold,true,u.sans)
 	u.txt(g.WEAPONS[style],1096,365,41,gold)
+	u.txt("+%d"%g.arts.levels[style],1294,364,28,gold,false,u.sans)
 	u.txt(["单刀","双刀","重刃"][style],1405,362,22,muted)
 	u.draw_line(Vector2(1095,389),Vector2(1470,389),line,1.)
 	var hits=g.move.BOOK[style]
@@ -339,9 +364,17 @@ func draw_gear(u,g):
 	u.txt("轻 · 重 · 轻 · 重" if style==1 else "轻 · 轻 · 轻 · 重",1228,485,22,paper)
 	for j in 3:
 		var y=535+44*j
-		u.txt(["武技","绝学一","绝学二"][j],1096,y,23,gold)
-		u.txt(g.arts.NAMES[style][j],1228,y,23,paper)
-		u.txt((["RT","LT","LT + LB"] if g.pad else ["U","Z","X"])[j],1426,y,17,muted,true,u.sans)
+		var locked=j==2 and not g.arts.unlocked(style)
+		u.txt(["武技","普通绝技","终极绝技"][j],1096,y,23,muted if locked else gold)
+		u.txt(g.arts.NAMES[style][j],1228,y,23,muted if locked else paper)
+		u.txt((["RT","LT","LT + RT"] if g.pad else ["Ctrl","Q","Ctrl + Q"])[j],1426,y,17,muted,true,u.sans)
 	u.draw_line(Vector2(1095,651),Vector2(1470,651),line,1.)
-	u.txt(CHARMS[accessory],1096,691,24,gold)
-	u.txt(EFFECTS[accessory],1096,728,19,paper,false,u.sans)
+	if tab==1:
+		u.txt(CHARMS[accessory],1096,691,24,gold)
+		u.txt(EFFECTS[accessory],1096,728,19,paper,false,u.sans)
+	else:
+		var level=g.arts.levels[style]
+		u.txt(forge_status(g,style),1096,687,21,gold,false,u.sans)
+		u.txt("%d / %d"%[level,g.arts.MAX_LEVEL],1432,687,20,paper,true,u.sans)
+		for i in g.arts.MAX_LEVEL:
+			u.draw_rect(Rect2(1097+18.6*i,710,15.,7.),gold if i<level else Color("434653"))

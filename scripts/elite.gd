@@ -3,16 +3,16 @@ const Pole=preload("res://scripts/polearm.gd")
 const Names=["","赤甲刀卫","白狐枪使","玄铁狮将"]
 const Progress={3:1,5:2,6:1,8:3,9:2}
 const Schools=[[],[0],[1,2],[3,4,5]]
-const Titles=["赤焰斜破","寒星贯喉","狐尾回扫","伏狮震地","铁门横江","狮王挑山"]
+const Titles=["断门劈","穿云刺","扫落叶","碎城锤","铁门横江","狮王挑山"]
 const TYPES=["blue","blue","red","blue","red","plain"]
 const LINE=[2,0,-1,1,0,-1]
 const DAMAGE=[22,23,26,31,30,27]
-const BLOCK=[38,35,0,53,0,46]
+const BLOCK=[55,35,0,75,0,46]
 const WIND=[.54,.44,.61,.81,.67,.56]
 const RELEASE=[.49,.43,.53,.73,.61,.54]
 const COOLDOWN=[2.9,2.65,4.1,5.3,4.6,3.2]
 const DRIVE=[.58,.9,.36,.47,.67,.51]
-const LIMIT=[100.,95.,120.,165.]
+const LIMIT=[100.,95.,120.,120.]
 # Polearm keys: time, lean, twist, drop, stride, grip xyz, pitch, yaw, hip travel, heel.
 const READY=[-1.,-.26,.11,.18,1.18,.51,-.09,.16,.13,-.14,0.,0.]
 const REST=[1.,-.27,.12,.19,1.18,.52,-.09,.16,.13,-.14,0.,0.]
@@ -36,7 +36,7 @@ static func ready(e):
 	return false
 
 static func armored(e):
-	return e.rank>0 and e.skill>=0 and e.state in ["wind","strike"] and (e.rank==3 or e.skill==0) and e.armor>0
+	return e.rank>0 and e.skill>=0 and e.state in ["wind","strike"] and e.rank==3 and e.armor>0
 
 static func start(g):
 	var e=g.foe
@@ -89,25 +89,27 @@ static func sweep(g):
 	var b=e.body
 	var sword=b.swords[0]
 	var root=sword.to_global(Vector3(.11,0.,0.))
-	var tip=sword.to_global(Vector3(1.66,0.,0.) if e.rank==2 else Vector3(1.35,.31,0.))
+	var tip=sword.to_global(Vector3(1.145,-.32,0.) if e.rank==3 else (Vector3(1.66,0.,0.) if e.rank==2 else Vector3(1.35,.31,0.)))
 	var prev=g.enemy_path if g.enemy_path.size()==2 else [root,tip]
 	g.enemy_path=[root,tip]
 	var col=g.RED if e.type=="red" else (g.BLUE if e.type=="blue" else g.GOLD)
 	if b.phase<0.:
 		var power=smoothstep(-.76,-.16,b.phase)*(.44 if g.subtle else 1.)
-		g.fx.charge(sword,power,col,e.rank==2)
+		if e.rank!=3:g.fx.charge(sword,power,col,e.rank==2)
 		g.signal_lamp.position=tip.lerp(root,.19)+Vector3(0.,.056,.14)
 		g.signal_lamp.light_color=col
 		g.signal_lamp.light_energy=power*(2.91+.72*sin(g.timer*34.))
 	if b.phase>-.25 and b.phase<.32:
 		g.fx.arc("elite"+str(id),[prev[0],prev[1],root,tip],col,.127)
-	if e.state!="strike" or g.resolved or b.phase>.26:return
-	if id==3 and not e.landed:
+	if e.state!="strike" or b.phase>.26:return
+	# A parried hammer never completes its floor slam.
+	if id==3 and b.phase>=.09 and not e.landed:
 		e.landed=true
 		var floor_at=Vector3(tip.x,g.ground(tip.x),0.)
 		g.fx.crash(floor_at,.93)
 		g.play("pound",-8)
 		g.shake=.072
+	if g.resolved:return
 	var base=g.hero.position
 	for i in 9:
 		var u=i/8.

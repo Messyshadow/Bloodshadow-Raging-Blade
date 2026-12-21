@@ -21,6 +21,39 @@ const CHEST=[.81,.129,.081,.07,-.09,-.36,.159,.29]
 const WAIST=[.79,-.084,.113,-.07,.016,-.43,.209,.34]
 const SCYTHE=[.78,-.163,.19,.402,-.373,-.391,.189,.334]
 const AIR_CUT=[.722,-.302,.107,-.61,-.03,-.491,.183,.32]
+# Cleaver curves use Polearm.sample's monotone Hermite interpolation.
+# Phase, palm xyz from the chest, pitch/yaw, lean/dip/twist, hip travel,
+# forward and rear boot positions from the root, and each ankle's lift.
+const CLEAVER_DIVE=[
+	[0.,.45,.01,.12,.85,-.09,-.23,.15,.04,0.,.29,-.33,.31,.29],
+	[.16,.44,.38,.18,1.77,-.16,-.05,.14,-.31,-.04,.29,-.33,.39,.32],
+	[.37,.10,.55,.13,2.74,-.18,.22,.12,-.64,-.09,.23,-.35,.47,.31],
+	[.49,.09,.55,.14,2.78,-.18,.16,.11,-.54,-.06,.27,-.39,.43,.29],
+	[.64,.36,.46,.17,2.02,-.14,-.21,.14,-.21,.01,.37,-.49,.29,.22],
+	[.78,.60,.21,.12,.63,-.11,-.51,.17,.12,.08,.48,-.54,.12,.15],
+	[.89,.64,-.09,.08,-.26,-.08,-.70,.23,.32,.11,.53,-.54,.04,.08],
+	[1.,.60,-.17,.07,-.69,-.06,-.78,.33,.40,.13,.53,-.54,0.,0.]
+]
+const CLEAVER_SETTLE=[
+	[0.,.60,-.17,.07,-.69,-.06,-.78,.33,.40,.13,.53,-.54,0.,0.],
+	[.13,.58,-.15,.06,-.56,-.04,-.90,.46,.47,.16,.53,-.54,0.,0.],
+	[.29,.57,-.15,.06,-.56,-.05,-.87,.45,.45,.15,.53,-.54,0.,0.],
+	[.54,.49,-.16,.09,-.50,-.10,-.60,.31,.28,.06,.53,-.54,0.,0.],
+	[.77,.43,-.19,.12,-.15,-.11,-.40,.22,.18,.02,.53,-.49,0.,.07],
+	[1.,.39,-.27,.14,.08,-.06,-.32,.17,.14,0.,.46,-.46,0.,0.]
+]
+const CLEAVER_HEAVY=[
+	[0.,.39,-.27,.14,.08,-.06,-.32,.17,.14,0.,.46,-.46,0.,0.],
+	[.16,.46,.17,.19,1.35,-.22,-.31,.26,-.29,-.04,.54,-.38,0.,0.],
+	[.36,.09,.54,.15,2.67,-.15,.15,.27,-.65,-.08,.57,-.34,.07,0.],
+	[.46,.07,.55,.16,2.76,-.15,.11,.25,-.57,-.05,.58,-.39,.17,0.],
+	[.55,.47,.38,.12,1.56,-.13,-.24,.21,-.21,.04,.58,-.44,.09,0.],
+	[.62,.68,.04,.10,-.03,-.05,-.56,.26,.26,.11,.55,-.53,0.,.03],
+	[.71,.60,-.17,.07,-.63,-.06,-.80,.40,.48,.13,.53,-.54,0.,0.],
+	[.80,.57,-.16,.09,-.58,-.08,-.71,.36,.44,.10,.53,-.54,0.,0.],
+	[.91,.46,-.21,.12,-.23,-.10,-.46,.26,.23,.04,.51,-.50,0.,.05],
+	[1.,.39,-.27,.14,.08,-.06,-.32,.17,.14,0.,.46,-.46,0.,0.]
+]
 const POSES={
 	"moon_up":[DRAG,SCYTHE,UP],"moon_cross":[HIGH,CHEST,THROUGH],
 	"shade_draw":[DRAW,WAIST,THROUGH],"shade_spin":[SPIN,SWEEP,THROUGH],
@@ -147,6 +180,19 @@ func reach(actor,i,target,rotation,blend):
 	a.basis=a.basis.slerp(space.basis.inverse()*humerus,blend).orthonormalized()
 	e.basis=e.basis.slerp(humerus.inverse()*wrist,blend).orthonormalized()
 	sword.basis=sword.basis.slerp(wrist.inverse()*rotation,blend).orthonormalized()
+
+# The two palms share a single rigid hilt. Project the front hand into
+# both arms' reach before solving the elbows, especially at full extension.
+func cleaver_grip(actor,wrist,pitch,yaw):
+	var lead=actor.trunk.position+Vector3.UP*.355+wrist
+	var rot=Basis(Vector3.UP,-yaw)*Basis(Vector3.BACK,pitch)
+	var grip=rot.x*.19
+	for pass_id in 3:
+		for i in 2:
+			var anchor=actor.trunk.transform*actor.arms[i].position+grip*i
+			lead=anchor+(lead-anchor).limit_length(.655)
+	reach(actor,0,lead,rot,1.)
+	reach(actor,1,lead-grip,rot,1.)
 
 func solve(actor):
 	var center=Vector3(0,actor.trunk.position.y+.355,0)
